@@ -138,7 +138,7 @@ The goal: it must not look AI-generated. These rules come from the owner.
 
 ### Still to do (see `website-v2/BACKLOG.md`)
 
-- Two offline claims on the page are ahead of the app (runs aren't saved offline yet). Build the app's run outbox or soften the lines; the owner decides.
+- The two offline claims on the page now have an app behind them: runs are saved on the phone first and synced later (`services/runOutbox.ts`). Check both lines against a real device test (airplane mode, kill the app) before treating them as proven.
 - Real og image (`assets/img/og-placeholder.png` is a placeholder).
 - Privacy policy page (the waitlist copy says "coming soon").
 - Store links when the app is published.

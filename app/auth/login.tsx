@@ -62,6 +62,9 @@ export default function Login() {
               source={require("@/assets/images/karela_word-logo.png")}
               style={styles.logo}
               resizeMode="contain"
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Karela"
             />
             <Text style={styles.title}>Welcome Back</Text>
             <Text style={styles.subtitle}>Log in to continue your missions.</Text>
@@ -76,6 +79,11 @@ export default function Login() {
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                autoComplete="email"
+                textContentType="emailAddress"
+                accessibilityLabel="Email"
               />
             </View>
 
@@ -87,6 +95,10 @@ export default function Login() {
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
+                autoCapitalize="none"
+                autoComplete="current-password"
+                textContentType="password"
+                accessibilityLabel="Password"
               />
             </View>
 

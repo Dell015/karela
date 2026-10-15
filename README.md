@@ -89,6 +89,7 @@ Scan the QR code with Expo Go (Android) or the Camera app (iOS) to open on your 
    supabase/13_territory.sql
    supabase/14_finish_run.sql
    supabase/15_server_rewards.sql
+   supabase/16_indoor_sessions.sql   (draft: only when you turn on indoor XP, see docs/POLISH_PROGRESS.md)
    ```
    Then add the territory landmarks: `supabase/landmarks_tuguegarao.sql`.
 
@@ -208,7 +209,7 @@ karela/
 ├── supabase/                   # Database migrations
 │   ├── schema.sql              # Core schema (run first)
 │   ├── 02_ ... 13_*.sql        # Migrations, run in number order
-│   └── tests/                  # SQL tests for 10 to 13 (PGlite, no live database needed)
+│   └── tests/                  # SQL tests for 10 to 16 (PGlite, no live database needed)
 ├── assets/
 │   ├── fonts/                  # Excon font family
 │   ├── images/                 # App icons, onboarding slides, UI images
@@ -256,7 +257,7 @@ npm run lint       # Run ESLint
 npm run type-check # Run TypeScript type checking (tsc --noEmit)
 npm test           # App tests: not set up yet (jest isn't installed, QA M12)
 
-# SQL tests for migrations 10 to 13
+# SQL tests for migrations 10 to 16
 cd supabase/tests && npm install && npm test
 ```
 
@@ -333,7 +334,7 @@ npx expo start
 
 ### Lint Status
 
-ESLint: **0 errors, 32 warnings** (2026-10-09; the warnings are listed in `docs/QA_REPORT.md` 5.6). TypeScript: **8 errors** (QA T1).
+ESLint: **0 errors, 32 warnings** (re-run 2026-10-15; the warnings are listed in `docs/QA_REPORT.md` 5.6). TypeScript: **0 errors** (`npm run type-check`, 2026-10-15).
 ```bash
 npm run lint
 ```
@@ -406,7 +407,7 @@ The following critical issues were identified and fixed (some of these files hav
 - [x] Settings: Privacy Zones, daily reminder, permissions, change password, download my data, delete account, "Your data" page (RA 10173)
 - [x] Ani: wellness-only rules in every prompt; storm safety (Bayanihan Tier 0 and 1 from live weather)
 - [x] Custom Karela icon set and 3D-rendered Shop and badge art
-- [x] SQL tests for migrations 10 to 13
+- [x] SQL tests for migrations 10 to 16
 
 Most of the server features need their SQL file run in Supabase first (see Database Setup and QA section 3).
 

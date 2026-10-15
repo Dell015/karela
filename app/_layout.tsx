@@ -59,6 +59,7 @@ export default function RootLayout() {
             <Stack.Screen name="settings/your-data" options={anim("slide_from_right")} />
             <Stack.Screen name="territory-map" options={anim("slide_from_right")} />
             <Stack.Screen name="scout-pass" options={anim("slide_from_right")} />
+            <Stack.Screen name="indoor" options={anim("slide_from_right")} />
           </Stack>
         </AuthGate>
       </AuthProvider>

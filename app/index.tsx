@@ -62,7 +62,7 @@ const CustomSplashScreen = ({ onFinish }: { onFinish: () => void }) => {
     return (
         <Animated.View style={[styles.splashContainer, { opacity }]}>
             <View style={styles.splashLogoContainer}>
-                <Image source={LOGO_IMAGE} style={styles.splashLogo} />
+                <Image source={LOGO_IMAGE} style={styles.splashLogo} accessible accessibilityRole="image" accessibilityLabel="Karela" />
             </View>
             <View style={styles.loadingBarTrack}>
                 <Animated.View style={[styles.loadingBarFill, { width: widthInterp }]} />
@@ -145,7 +145,7 @@ export default function Index() {
                     renderItem={({ item }) => (
                         <View style={[styles.itemContainer, { width }]}>
                             <View style={styles.imageContainer}>
-                                <Image source={item.image} style={[styles.image, { width: width * 0.9 }]} />
+                                <Image source={item.image} style={[styles.image, { width: width * 0.9 }]} accessibilityElementsHidden importantForAccessibility="no" />
                             </View>
                             <View style={styles.textContainer}>
                                 <View style={styles.titleWrapper}>
