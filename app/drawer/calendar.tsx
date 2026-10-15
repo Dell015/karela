@@ -236,6 +236,7 @@ export default function CalendarScreen() {
                 onPress={() => pickView(v)}
                 activeOpacity={1}
                 accessibilityRole="button"
+                accessibilityLabel={`${v} view`}
                 accessibilityState={{ selected: view === v }}
               >
                 <Text style={[styles.tabText, { color: view === v ? KARELA.color.onBright : KARELA.color.textMuted }]}>{v}</Text>

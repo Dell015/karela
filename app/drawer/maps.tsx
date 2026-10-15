@@ -826,26 +826,49 @@ export default function MapScreen() {
             zIndex={400}
             onPress={() => setSelectedNode(node)}
           >
-            <View style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              backgroundColor: node.status === "verified" ? KARELA.color.brand : node.status === "aging" ? KARELA.color.civic : KARELA.color.textMuted,
-              borderWidth: 2,
-              borderColor: KARELA.color.textPrimary,
-              justifyContent: "center",
-              alignItems: "center",
-            }}>
-              <Ionicons
-                name={
-                  node.category === "trash" ? "trash" :
-                  node.category === "flooding" ? "water" :
-                  node.category === "damaged_infrastructure" ? "construct" :
-                  node.category === "unsafe_area" ? "alert-circle" : "warning"
-                }
-                size={14}
-                color={KARELA.color.onBright}
-              />
+            {/* Status is shown by the badge shape as well as the colour (check = verified,
+                clock = aging, dots = pending), so it doesn't depend on telling colours apart. */}
+            <View style={{ width: 38, height: 38, justifyContent: "center", alignItems: "center" }}>
+              <View style={{
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                backgroundColor: node.status === "verified" ? KARELA.color.brand : node.status === "aging" ? KARELA.color.civic : KARELA.color.textMuted,
+                borderWidth: 2,
+                borderColor: KARELA.color.textPrimary,
+                justifyContent: "center",
+                alignItems: "center",
+              }}>
+                <Ionicons
+                  name={
+                    node.category === "trash" ? "trash" :
+                    node.category === "flooding" ? "water" :
+                    node.category === "damaged_infrastructure" ? "construct" :
+                    node.category === "unsafe_area" ? "alert-circle" : "warning"
+                  }
+                  size={14}
+                  color={KARELA.color.onBright}
+                />
+              </View>
+              <View style={{
+                position: "absolute",
+                top: 0,
+                right: 0,
+                width: 16,
+                height: 16,
+                borderRadius: 8,
+                backgroundColor: KARELA.color.bg,
+                borderWidth: 1,
+                borderColor: KARELA.color.textPrimary,
+                justifyContent: "center",
+                alignItems: "center",
+              }}>
+                <Ionicons
+                  name={node.status === "verified" ? "checkmark" : node.status === "aging" ? "time" : "ellipsis-horizontal"}
+                  size={10}
+                  color={KARELA.color.textPrimary}
+                />
+              </View>
             </View>
           </Marker>
         ))}

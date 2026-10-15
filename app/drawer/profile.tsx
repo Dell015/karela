@@ -440,6 +440,7 @@ const Row = ({ icon, label, onPress, danger, last }: { icon: string; label: stri
   <Pressable
     onPress={onPress}
     accessibilityRole="button"
+    accessibilityLabel={label}
     style={({ pressed }) => [s.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: KARELA.color.surfaceAlt }]}
   >
     <Ionicons name={icon as any} size={20} color={danger ? KARELA.color.danger : KARELA.color.textSecondary} />

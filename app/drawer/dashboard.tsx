@@ -8,7 +8,7 @@ import { useBuffs } from "@/services/buffs";
 import { Screen } from "@/components/ui/Screen";
 import { QuestCard } from "@/components/QuestCard";
 import { KARELA } from "@/styles/designSystem";
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useIsFocused, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -207,7 +207,9 @@ export default function Dashboard() {
       // 1. Guard: Don't run if still loading or data is missing
       if (loading || !profile?.uid || !profile?.stats) return;
 
-      const today = new Date().toISOString().split("T")[0];
+      // Same local-day key QuestEngine saves in last_daily_reset (not the UTC date,
+      // which is still "yesterday" in the Philippines until 8 AM).
+      const today = dayKey(new Date());
       const lastDaily = profile.stats.last_daily_reset;
 
       // Already done today OR already attempted this session — skip entirely
@@ -359,6 +361,8 @@ export default function Dashboard() {
                 <Image
                   source={require("@/assets/images/Sun.png")}
                   style={dashboard_ui.weatherOverlayIcon}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
                 />
 
                 <Button
@@ -381,6 +385,8 @@ export default function Dashboard() {
                     onPress={() =>
                       setCurrentAniAction("Female_rig|female_WAVE")
                     }
+                    accessibilityRole="button"
+                    accessibilityLabel="Ani. Tap to make her wave."
                   >
                     <AniView action={currentAniAction} active={isFocused} />
                   </TouchableOpacity>
@@ -409,9 +415,31 @@ export default function Dashboard() {
                   </View>
                 </View>
               </View>
+              {/* Indoor workout: gym, treadmill, home (app/indoor.tsx) */}
+              <TouchableOpacity
+                onPress={() => router.push("/indoor")}
+                accessibilityRole="button"
+                accessibilityLabel="Indoor workout. Time a gym, treadmill or home session."
+                style={[dashboard_ui.chatCardContainer, { marginTop: 20 }]}
+              >
+                <View style={[dashboard_ui.chatContent, { flexDirection: "row", alignItems: "center" }]}>
+                  <Ionicons name="barbell" size={28} color={KARELA.color.brand} />
+                  <View style={{ marginLeft: 14, flex: 1 }}>
+                    <Text style={[dashboard_ui.chatText, { fontFamily: KARELA.font.bold }]}>Indoor workout</Text>
+                    <Text style={[dashboard_ui.chatText, { color: KARELA.color.textMuted, marginTop: 2 }]}>
+                      Gym, treadmill or home. Start a timer.
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={KARELA.color.textMuted} />
+                </View>
+              </TouchableOpacity>
               {/* Chat with Ani */}
               <Text style={dashboard_ui.sectionTitle}>Chat with Ani</Text>
-              <TouchableOpacity onPress={() => router.push("/drawer/ai_coach")}>
+              <TouchableOpacity
+                onPress={() => router.push("/drawer/ai_coach")}
+                accessibilityRole="button"
+                accessibilityLabel="Chat with Ani"
+              >
                 <View style={dashboard_ui.chatCardContainer}>
                   <LinearGradient
                     colors={KARELA.gradients.brand}
@@ -499,6 +527,8 @@ export default function Dashboard() {
                   <TouchableOpacity
                     style={dashboard_ui.chatCardContainer}
                     onPress={() => router.push("/drawer/quests")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open quests"
                   >
                     <View
                       style={[

@@ -32,6 +32,10 @@ interface Message {
   isAnalysis?: boolean;
 }
 
+/** How much of the chat goes back to Ani with each message. */
+const MAX_TURNS_SENT = 6;
+const MAX_TURN_CHARS = 400;
+
 // 2. INITIALIZE CLIENT
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || "";
 const genAI = new GoogleGenerativeAI(API_KEY);
@@ -120,6 +124,14 @@ export default function AiCoach() {
       if (!API_KEY) throw new Error("No Gemini key in this build.");
       const stats = userProfile?.stats;
 
+      // Ani remembers this conversation: the last few turns go with each message
+      // (not the error line). Kept short, so a long chat doesn't raise the cost.
+      const conversation = messages
+        .filter((m) => m.id !== "err")
+        .slice(-MAX_TURNS_SENT)
+        .map((m) => `${m.sender === "user" ? "User" : "Ani"}: ${m.text.slice(0, MAX_TURN_CHARS)}`)
+        .join("\n");
+
       const memoryPrompt =
         recentMemories.length > 0
           ? `Recent Runs: ${recentMemories.map((m) => m.summary).join(" | ")}`
@@ -134,7 +146,7 @@ export default function AiCoach() {
 
       // OPTIMIZED: Compact system context — saves ~50% tokens per message
       const result = await model.generateContent(
-        `${ANI_RULES} Athlete: ${userProfile?.displayName || "Strider"}, ${stats?.weight || 70}kg, level ${stats?.level || 1}. ${memoryPrompt} If off-topic, gently bring it back to running, walking or civic quests.\n\nUser: ${textToSend}`
+        `${ANI_RULES} Athlete: ${userProfile?.displayName || "Strider"}, ${stats?.weight || 70}kg, level ${stats?.level || 1}. ${memoryPrompt} If off-topic, gently bring it back to running, walking or civic quests.${conversation ? `\n\nConversation so far:\n${conversation}` : ""}\n\nUser: ${textToSend}`
       );
 
       const response = result.response;
@@ -274,6 +286,7 @@ export default function AiCoach() {
           <TextInput
             style={styles.input}
             placeholder="Message Ani"
+            accessibilityLabel="Message Ani"
             placeholderTextColor={KARELA.color.textMuted}
             value={inputText}
             onChangeText={setInputText}

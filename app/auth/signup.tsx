@@ -6,6 +6,7 @@ import React, { useState } from "react";
 import {
     Alert,
     Image,
+    Pressable,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -15,35 +16,67 @@ import {
     View,
 } from "react-native";
 import { registerUser } from "../../services/database/supabase/auth";
+import { Ionicons } from "@expo/vector-icons";
+import {
+    SignupErrors,
+    toNumber,
+    validateSignup,
+} from "../../services/signupValidation";
 
 /**
  * REUSABLE INPUT COMPONENT
+ * Shows its own error under the field, with an icon as well as colour so the
+ * message does not depend on colour alone.
  */
 interface InputProps {
+  label: string;
   placeholder: string;
   value: string;
   onChangeText: (text: string) => void;
   secureTextEntry?: boolean;
-  keyboardType?: "default" | "numeric" | "email-address";
+  keyboardType?: "default" | "numeric" | "decimal-pad" | "email-address";
+  error?: string;
+  autoCapitalize?: "none" | "words" | "sentences";
+  autoComplete?: React.ComponentProps<typeof TextInput>["autoComplete"];
+  textContentType?: React.ComponentProps<typeof TextInput>["textContentType"];
 }
 
 const UserInput = ({
+  label,
   placeholder,
   value,
   onChangeText,
   secureTextEntry,
   keyboardType = "default",
+  error,
+  autoCapitalize = "none",
+  autoComplete,
+  textContentType,
 }: InputProps) => (
-  <View style={styles.inputContainer}>
-    <TextInput
-      style={styles.input}
-      placeholder={placeholder}
-      placeholderTextColor="rgba(255, 255, 255, 0.5)"
-      value={value}
-      onChangeText={onChangeText}
-      secureTextEntry={secureTextEntry}
-      keyboardType={keyboardType}
-    />
+  <View>
+    <View style={[styles.inputContainer, !!error && styles.inputContainerError]}>
+      <TextInput
+        style={styles.input}
+        placeholder={placeholder}
+        placeholderTextColor="rgba(255, 255, 255, 0.5)"
+        value={value}
+        onChangeText={onChangeText}
+        secureTextEntry={secureTextEntry}
+        keyboardType={keyboardType}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={false}
+        autoComplete={autoComplete}
+        textContentType={textContentType}
+        accessibilityLabel={label}
+        accessibilityHint={error}
+      />
+    </View>
+    {!!error && (
+      <View style={styles.errorRow} accessibilityLiveRegion="polite">
+        <Ionicons name="alert-circle" size={14} color={KARELA.color.danger} />
+        <Text style={styles.errorText}>{error}</Text>
+      </View>
+    )}
   </View>
 );
 
@@ -60,32 +93,37 @@ export default function Signup() {
   const [weight, setWeight] = useState("");
   const [height, setHeight] = useState("");
   const [age, setAge] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [errors, setErrors] = useState<SignupErrors>({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const fields = { fullName, username, email, password, confirmPassword, weight, height, age, agreed };
+
+  // After a first try, re-check as the person types so errors clear when fixed.
+  const recheck = (next: Partial<typeof fields>) => {
+    if (submitted) setErrors(validateSignup({ ...fields, ...next }));
+  };
 
   const handleSignup = async () => {
-    if (!email || !password || !weight || !height || !age) {
-      Alert.alert("A few details missing", "Fill in your email, password, weight, height and age so Ani can set quests that fit you.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      Alert.alert("Passwords don't match", "Type the same password in both fields.");
-      return;
-    }
+    const found = validateSignup(fields);
+    setSubmitted(true);
+    setErrors(found);
+    if (Object.keys(found).length > 0) return;
 
     setLoading(true);
 
     try {
-      const hMeters = parseFloat(height) / 100;
-      const wKg = parseFloat(weight);
+      const hMeters = toNumber(height) / 100;
+      const wKg = toNumber(weight);
       const bmi = wKg / (hMeters * hMeters);
 
       const userData = {
-        displayName: fullName,
-        username: username,
+        displayName: fullName.trim(),
+        username: username.trim(),
         stats: {
           weight: wKg,
-          height: parseFloat(height),
-          age: parseInt(age),
+          height: toNumber(height),
+          age: Math.round(toNumber(age)),
           bmi: parseFloat(bmi.toFixed(2)),
           level: 1,
           xp: 0,
@@ -106,11 +144,11 @@ export default function Signup() {
         createdAt: new Date().toISOString(),
       };
 
-      await registerUser(email, password, userData);
+      await registerUser(email.trim(), password, userData);
 
       Alert.alert(
         "Check your email", 
-        `We sent a link to ${email}. Open it to confirm your account, then log in.`,
+        `We sent a link to ${email.trim()}. Open it to confirm your account, then log in.`,
         [{ text: "Go to Login", onPress: () => router.replace("/auth/login") }]
       );
 
@@ -121,7 +159,8 @@ export default function Signup() {
       if (m.includes("already registered") || m.includes("already been registered"))
         msg = "This email is already registered.";
       if (m.includes("invalid email")) msg = "Invalid email format.";
-      if (m.includes("password")) msg = "Password is too weak (min 6 chars).";
+      if (m.includes("password")) msg = "That password is too weak. Use at least 8 characters with a letter and a number.";
+      if (m.includes("network") || m.includes("fetch")) msg = "Couldn't reach Karela. Check your connection and try again.";
 
       Alert.alert("Couldn't create your account", msg);
     } finally {
@@ -145,6 +184,9 @@ export default function Signup() {
               source={require("@/assets/images/karela_word-logo.png")}
               style={styles.logo}
               resizeMode="contain"
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Karela"
             />
             <Text style={styles.title}>Create your account</Text>
             <Text style={styles.subtitle}>Tell us about yourself to tailor your missions.</Text>
@@ -152,25 +194,68 @@ export default function Signup() {
 
           {/* FORM SECTION */}
           <View style={styles.form}>
-            <UserInput placeholder="Full Name" value={fullName} onChangeText={setFullName} />
-            <UserInput placeholder="Username" value={username} onChangeText={setUsername} />
-            <UserInput placeholder="Email" value={email} onChangeText={setEmail} keyboardType="email-address" />
-            
+            <UserInput label="Full name" placeholder="Full name (optional)" value={fullName}
+              onChangeText={(v) => { setFullName(v); recheck({ fullName: v }); }}
+              autoCapitalize="words" autoComplete="name" textContentType="name" error={errors.fullName} />
+            <UserInput label="Username" placeholder="Username (optional)" value={username}
+              onChangeText={(v) => { setUsername(v); recheck({ username: v }); }}
+              autoComplete="username" textContentType="username" error={errors.username} />
+            <UserInput label="Email" placeholder="Email" value={email}
+              onChangeText={(v) => { setEmail(v); recheck({ email: v }); }}
+              keyboardType="email-address" autoComplete="email" textContentType="emailAddress" error={errors.email} />
+
             {/* BIO-DATA ROW */}
             <View style={styles.bioRow}>
                 <View style={{flex: 1}}>
-                    <UserInput placeholder="Weight (kg)" value={weight} onChangeText={setWeight} keyboardType="numeric" />
+                    <UserInput label="Weight in kilograms" placeholder="Weight (kg)" value={weight}
+                      onChangeText={(v) => { setWeight(v); recheck({ weight: v }); }} keyboardType="decimal-pad" error={errors.weight} />
                 </View>
                 <View style={{flex: 1}}>
-                    <UserInput placeholder="Height (cm)" value={height} onChangeText={setHeight} keyboardType="numeric" />
+                    <UserInput label="Height in centimetres" placeholder="Height (cm)" value={height}
+                      onChangeText={(v) => { setHeight(v); recheck({ height: v }); }} keyboardType="decimal-pad" error={errors.height} />
                 </View>
                 <View style={{flex: 1}}>
-                    <UserInput placeholder="Age" value={age} onChangeText={setAge} keyboardType="numeric" />
+                    <UserInput label="Age in years" placeholder="Age" value={age}
+                      onChangeText={(v) => { setAge(v); recheck({ age: v }); }} keyboardType="numeric" error={errors.age} />
                 </View>
             </View>
 
-            <UserInput placeholder="Password" value={password} onChangeText={setPassword} secureTextEntry />
-            <UserInput placeholder="Confirm Password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
+            <UserInput label="Password" placeholder="Password (8+ characters, a letter and a number)" value={password}
+              onChangeText={(v) => { setPassword(v); recheck({ password: v }); }}
+              secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.password} />
+            <UserInput label="Confirm password" placeholder="Confirm password" value={confirmPassword}
+              onChangeText={(v) => { setConfirmPassword(v); recheck({ confirmPassword: v }); }}
+              secureTextEntry autoComplete="new-password" textContentType="newPassword" error={errors.confirmPassword} />
+
+            {/* WHAT KARELA DOES WITH YOUR DATA, AND CONSENT */}
+            <View style={styles.consentBox}>
+              <Text style={styles.consentText}>
+                Karela keeps your run distance, time, calories and body details on your account. Your GPS route stays on your phone.
+                Ani sends your name, level, weight, age and what you tell her to Google Gemini to write her replies.
+                You can download or delete your data any time in Settings.
+              </Text>
+              <Pressable
+                onPress={() => { setAgreed(!agreed); recheck({ agreed: !agreed }); }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreed }}
+                accessibilityLabel="I have read this and agree, and I am old enough to sign up"
+                style={styles.checkRow}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name={agreed ? "checkbox" : "square-outline"}
+                  size={24}
+                  color={agreed ? KARELA.color.brand : KARELA.color.textMuted}
+                />
+                <Text style={styles.checkLabel}>I've read this and agree. I'm 13 or older.</Text>
+              </Pressable>
+              {!!errors.agreed && (
+                <View style={styles.errorRow} accessibilityLiveRegion="polite">
+                  <Ionicons name="alert-circle" size={14} color={KARELA.color.danger} />
+                  <Text style={styles.errorText}>{errors.agreed}</Text>
+                </View>
+              )}
+            </View>
 
             {/* ACTION BUTTON */}
             <Button label="Create account" block loading={loading} onPress={handleSignup} style={styles.signupBtn} />
@@ -228,6 +313,13 @@ const styles = StyleSheet.create({
     borderBottomColor: "rgba(255, 255, 255, 0.3)",
     paddingBottom: 5,
   },
+  inputContainerError: { borderBottomColor: KARELA.color.danger },
+  errorRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
+  errorText: { color: KARELA.color.danger, fontSize: 13, fontFamily: KARELA.font.regular, flexShrink: 1 },
+  consentBox: { gap: KARELA.space.md },
+  consentText: { color: KARELA.color.textMuted, fontSize: 13, lineHeight: 19, fontFamily: KARELA.font.regular },
+  checkRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, minHeight: KARELA.tap },
+  checkLabel: { color: KARELA.color.textPrimary, fontSize: 14, fontFamily: KARELA.font.medium, flexShrink: 1 },
   input: {
     fontFamily: KARELA.font.regular,
     color: KARELA.color.textPrimary,
