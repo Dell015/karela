@@ -40,7 +40,7 @@ export const NodeDetailModal = ({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} />
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       <View style={styles.sheet}>
         <LinearGradient
           colors={KARELA.gradients.brand}

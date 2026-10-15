@@ -604,4 +604,5 @@ C = (XP_mission × S) + (V × CivicXP_base × B)
 ---
 
 *This document should be updated whenever a formula or constant changes.
-Last updated: October 9, 2026 (RPG economy: buffs, Shop, server streaks).*
+Since `supabase/15_server_rewards.sql`, XP, Gems, calories, streak and quest progress for a run are worked out on the server by `finish_run()`, using the numbers in `karela_reward_rules()`. The formulas above describe the app's own math (`services/runMath.ts`, `gemSystem.ts`, `QuestEngine.ts`); the server function must match them, and the SQL is the one that pays.
+Last updated: October 15, 2026 (server-paid rewards noted).*

@@ -300,6 +300,8 @@ export const CivicHUD = ({
         <Pressable
           style={styles.backdrop}
           onPress={() => !submitting && setSheetOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
         />
         <View style={styles.sheet}>
           {/* Signature gradient accent at the very top of the sheet */}
@@ -333,6 +335,9 @@ export const CivicHUD = ({
                 activeOpacity={0.7}
                 disabled={submitting}
                 onPress={() => handlePick(cat.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Report: ${cat.label}`}
+                accessibilityState={{ disabled: submitting }}
               >
                 <View style={styles.categoryIcon}>
                   <Ionicons name={cat.icon as any} size={22} color={C.civic} />

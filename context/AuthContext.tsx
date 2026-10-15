@@ -67,6 +67,8 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   reloadProfile: () => Promise<void>;
+  /** True when the last profile load failed (offline, server down). AuthGate shows a retry screen while there is no profile. */
+  profileFailed: boolean;
   logout: () => Promise<void>;
   gainXP: (amount: number) => Promise<void>;
   syncProgression: () => Promise<void>;
@@ -80,6 +82,7 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   loading: true,
   reloadProfile: async () => {},
+  profileFailed: false,
   logout: async () => {},
   gainXP: async () => {},
   syncProgression: async () => {},
@@ -170,6 +173,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileFailed, setProfileFailed] = useState(false);
 
   const gainXP = async (amount: number) => {
     if (!user || !profile) return;
@@ -249,11 +253,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       setProfile(mapped);
+      setProfileFailed(false);
 
       // Missing stat fields patched above; normalization is handled by the
       // realtime subscription callback to avoid double-firing on load.
     } catch (error) {
       console.error("Profile load failed:", error);
+      setProfileFailed(true);
     }
   };
 
@@ -372,7 +378,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, reloadProfile, logout, gainXP, syncProgression, earnGems, syncRuns }}
+      value={{ user, profile, loading, reloadProfile, profileFailed, logout, gainXP, syncProgression, earnGems, syncRuns }}
     >
       {children}
     </AuthContext.Provider>

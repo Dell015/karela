@@ -1,8 +1,8 @@
 # SQL tests
 
-Runs the migrations from `schema.sql` to `13_territory.sql` on a throwaway
-Postgres inside Node (PGlite), then plays out the Shop, streak, squad, guild
-and territory rules as different users. Nothing touches your real Supabase
+Runs the migrations from `schema.sql` to `16_indoor_sessions.sql` on a throwaway
+Postgres inside Node (PGlite), then plays out the Shop, streak, squad, guild,
+territory, run, reward and indoor rules as different users. Nothing touches your real Supabase
 project.
 
 ```bash

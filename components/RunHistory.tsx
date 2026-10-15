@@ -119,6 +119,9 @@ export const RunHistory = ({ userId, streak, gems }: RunHistoryProps) => {
           style={styles.collapseHeader}
           onPress={() => setExpanded(!expanded)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={`Run history, ${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
+          accessibilityState={{ expanded }}
         >
           <Text style={styles.sectionTitle}>Run History</Text>
           <View style={styles.collapseRight}>
@@ -142,7 +145,12 @@ export const RunHistory = ({ userId, streak, gems }: RunHistoryProps) => {
           </View>
         ) : (
           runs.map((run, index) => (
-            <View key={run.id} style={styles.runCard}>
+            <View
+              key={run.id}
+              style={styles.runCard}
+              accessible
+              accessibilityLabel={`${formatDate(run.completed_at)}. ${(run.distance_meters / 1000).toFixed(2)} kilometres in ${formatTime(run.duration_seconds)}. Pace ${formatPace(run.distance_meters, run.duration_seconds)}. ${Math.round(run.calories)} calories. ${run.xp_earned} XP.`}
+            >
               <View style={styles.runHeader}>
                 <Text style={styles.runDate}>{formatDate(run.completed_at)}</Text>
                 <View style={styles.xpBadge}>
