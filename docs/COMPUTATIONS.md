@@ -2,6 +2,8 @@
 
 > Central reference for every algorithm, formula, and tuning constant in the Karela engines.
 > Maps directly to the thesis components (RQ1, RQ2, RQ3).
+>
+> For plain-language explanations with worked examples, what is live or not, and where the code differs from the plan, see `docs/CALCULATIONS_EXPLAINED.md`.
 
 ---
 
