@@ -1,4 +1,6 @@
 import { CIVIC_CATEGORIES, CivicCategory } from "@/services/engines/CivicEngine";
+import { Button } from "@/components/ui/Button";
+import { KARELA } from "@/styles/designSystem";
 import { ResonanceState } from "@/services/engines/ResonanceSystem";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -9,6 +11,7 @@ import {
     ActivityIndicator,
     Alert,
     Dimensions,
+    Linking,
     Modal,
     Pressable,
     StyleSheet,
@@ -19,6 +22,7 @@ import {
 import Animated, {
     cancelAnimation,
     useAnimatedStyle,
+    useReducedMotion,
     useSharedValue,
     withRepeat,
     withSequence,
@@ -27,37 +31,36 @@ import Animated, {
 
 const { width } = Dimensions.get("window");
 
-/* ============================================================
-   DESIGN TOKENS — single source of truth for the Civic HUD
-   ============================================================ */
-const KARELA_GRADIENT = ["#7CF205", "#209F77"] as const; // signature brand gradient
-const CIVIC_GRADIENT = ["#FF6B35", "#F7411D"] as const;   // civic-action accent
+/* Short local names for the shared tokens in styles/designSystem.ts. */
+const KARELA_GRADIENT = KARELA.gradient;
+// Civic is the site's orange, solid (orange -> coral would read as danger).
+const CIVIC_GRADIENT = [KARELA.color.civic, KARELA.color.civic] as const;
+const MUTED_GRADIENT = [KARELA.color.surfaceSoft, KARELA.color.surfaceAlt] as const;
 
 const C = {
-  brand: "#7CF205",
-  brandDeep: "#209F77",
-  civic: "#FF6B35",
-  gold: "#FFB347",
-  bgSheet: "#141414",
-  surface: "#161616",
-  surfaceAlt: "#1F1F1F",
-  cancel: "#202020",
-  border: "rgba(255,255,255,0.08)",
-  borderSoft: "rgba(255,255,255,0.05)",
-  textPrimary: "#FFFFFF",
-  textSecondary: "#A0A0A0",
-  textMuted: "#6B6B6B",
+  brand: KARELA.color.brand,
+  civic: KARELA.color.civic,
+  gold: KARELA.color.gold,
+  bgSheet: KARELA.color.surface,
+  surfaceAlt: KARELA.color.surfaceAlt,
+  cancel: KARELA.color.surfaceSoft,
+  border: KARELA.color.line,
+  borderSoft: KARELA.color.lineSoft,
+  textPrimary: KARELA.color.textPrimary,
+  textSecondary: KARELA.color.textSecondary,
+  textMuted: KARELA.color.textMuted,
+  onBright: KARELA.color.onBright,
+  civicTint: "rgba(255,159,28,0.14)", // civic orange at 14%
 };
-
-// 4-point spacing scale
-const SP = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 28 };
-// Radius scale
-const R = { sm: 12, md: 16, lg: 20, xl: 28, pill: 999 };
+const SP = KARELA.space;
+const R = KARELA.radius;
+const FONT = KARELA.font;
 
 interface CivicHUDProps {
   isRacing: boolean;
   resonance: ResonanceState | null;
-  nearbyCount: number;
+  /** Nearby reports that need someone: pending (needs reports) or aging (needs a check). */
+  needsCheckCount: number;
   onSubmitReport: (category: CivicCategory, photoUri: string) => Promise<void>;
 }
 
@@ -85,47 +88,77 @@ const ROLE_CONFIG = {
 export const CivicHUD = ({
   isRacing,
   resonance,
-  nearbyCount,
+  needsCheckCount,
   onSubmitReport,
 }: CivicHUDProps) => {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const reduceMotion = useReducedMotion();
 
-  // Pulse animation for the FAB
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    pulse.value = withRepeat(
-      withSequence(
-        withTiming(1.08, { duration: 1000 }),
-        withTiming(1, { duration: 1000 })
-      ),
-      -1,
-      true
-    );
-    // An infinite withRepeat keeps running on the UI thread unless cancelled.
-    return () => cancelAnimation(pulse);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const fabAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pulse.value }],
-  }));
-
-  if (!isRacing) return null;
-
-  const role = resonance?.currentRole ?? "scout";
+  // Reporting works any time. Resonance (and its "focus" pause) only applies
+  // during a run.
+  const role = isRacing ? (resonance?.currentRole ?? "scout") : "scout";
   const config = ROLE_CONFIG[role];
   const stamina = resonance ? Math.round(resonance.staminaScore * 100) : 100;
   const suppressed = role === "suppressed";
   const isScout = role === "scout";
 
+  // Motion with a reason: pulse only while a nearby report needs someone,
+  // never while civic is paused, and never with reduce motion on.
+  const shouldPulse = needsCheckCount > 0 && !suppressed && !reduceMotion;
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (shouldPulse) {
+      pulse.value = withRepeat(
+        withSequence(
+          withTiming(1.08, { duration: 1000 }),
+          withTiming(1, { duration: 1000 })
+        ),
+        -1,
+        true
+      );
+    } else {
+      cancelAnimation(pulse);
+      pulse.value = withTiming(1, { duration: 200 });
+    }
+    // An infinite withRepeat keeps running on the UI thread unless cancelled.
+    return () => cancelAnimation(pulse);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shouldPulse]);
+
+  const fabAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pulse.value }],
+  }));
+
   const handlePick = async (category: CivicCategory) => {
-    // 1. Request camera permission
+    // 1. Check existing permission status first to decide whether to show
+    //    a "go to settings" alert instead of re-requesting (iOS blocks re-prompts
+    //    after the user has previously denied).
+    const { status: existing } = await ImagePicker.getCameraPermissionsAsync();
+
+    if (existing === 'denied') {
+      // Already denied — can't re-prompt, send to Settings
+      Alert.alert(
+        "Camera access needed",
+        "A report needs a photo. Turn on the camera for Karela in Settings.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
+      );
+      return;
+    }
+
+    // 2. Request permission (first-time prompt or undetermined state)
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
       Alert.alert(
-        "Camera Required",
-        "Karela needs camera access to verify civic reports with a photo.",
+        "Camera access needed",
+        "A report needs a photo taken with your camera.",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Open Settings", onPress: () => Linking.openSettings() },
+        ]
       );
       return;
     }
@@ -152,8 +185,8 @@ export const CivicHUD = ({
       // sheet becomes un-dismissable (backdrop/close are gated on !submitting).
       console.error("Civic report submit failed:", e);
       Alert.alert(
-        "Report Failed",
-        "Could not submit your report. Check your connection and try again.",
+        "Report not sent",
+        "Check your connection and try again.",
       );
     } finally {
       setSubmitting(false);
@@ -162,7 +195,8 @@ export const CivicHUD = ({
 
   return (
     <>
-      {/* RESONANCE INDICATOR PILL (top) */}
+      {/* RESONANCE INDICATOR PILL (top, runs only) */}
+      {isRacing && (
       <View style={styles.resonanceWrap} pointerEvents="none">
         <BlurView intensity={45} tint="dark" style={styles.resonancePill}>
           {/* Scout mode gets the signature Karela gradient dot; others a solid color */}
@@ -196,8 +230,10 @@ export const CivicHUD = ({
           )}
         </BlurView>
       </View>
+      )}
 
-      {/* CIVIC FAB (bottom-left) */}
+      {/* CIVIC REPORT BUTTON (bottom-left): an orange pill with a viewfinder
+          icon, echoing the site's report screen (corner brackets). */}
       <Animated.View style={[styles.fabWrap, fabAnimStyle]}>
         <TouchableOpacity
           activeOpacity={0.85}
@@ -206,24 +242,52 @@ export const CivicHUD = ({
             setSheetOpen(true);
           }}
           disabled={suppressed}
+          accessibilityRole="button"
+          accessibilityLabel={
+            suppressed
+              ? "Reporting is paused while you push hard"
+              : needsCheckCount > 0
+                ? `Report an issue. ${needsCheckCount} nearby ${needsCheckCount === 1 ? "report needs" : "reports need"} a check`
+                : "Report an issue"
+          }
         >
           <LinearGradient
-            colors={suppressed ? ["#3A3A3A", "#2A2A2A"] : CIVIC_GRADIENT}
-            style={[styles.fab, !suppressed && styles.fabActiveShadow]}
+            colors={suppressed ? MUTED_GRADIENT : CIVIC_GRADIENT}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={[styles.fab, suppressed ? styles.fabMuted : styles.fabActiveShadow]}
           >
-            <Ionicons
-              name={suppressed ? "lock-closed" : "camera"}
-              size={24}
-              color="#fff"
-            />
-            {nearbyCount > 0 && !suppressed && (
-              <LinearGradient colors={KARELA_GRADIENT} style={styles.fabBadge}>
-                <Text style={styles.fabBadgeText}>{nearbyCount}</Text>
-              </LinearGradient>
-            )}
+            <View style={[styles.fabIconWell, suppressed && styles.fabIconWellMuted]}>
+              {!suppressed && (
+                <>
+                  <View style={[styles.corner, styles.cornerTL]} />
+                  <View style={[styles.corner, styles.cornerTR]} />
+                  <View style={[styles.corner, styles.cornerBL]} />
+                  <View style={[styles.corner, styles.cornerBR]} />
+                </>
+              )}
+              <Ionicons
+                name={suppressed ? "lock-closed" : "camera"}
+                size={16}
+                color={suppressed ? C.textSecondary : C.onBright}
+              />
+            </View>
+            <Text style={[styles.fabText, suppressed && styles.fabTextMuted]}>
+              {suppressed ? "Paused" : "Report"}
+            </Text>
           </LinearGradient>
         </TouchableOpacity>
-        <Text style={styles.fabLabel}>{suppressed ? "Paused" : "Report"}</Text>
+
+        {/* Badge sits outside the pill so nothing can clip it. */}
+        {needsCheckCount > 0 && !suppressed && (
+          <LinearGradient
+            colors={KARELA_GRADIENT}
+            style={styles.fabBadge}
+            pointerEvents="none"
+          >
+            <Text style={styles.fabBadgeText}>{needsCheckCount}</Text>
+          </LinearGradient>
+        )}
       </Animated.View>
 
       {/* REPORT BOTTOM SHEET */}
@@ -236,6 +300,8 @@ export const CivicHUD = ({
         <Pressable
           style={styles.backdrop}
           onPress={() => !submitting && setSheetOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
         />
         <View style={styles.sheet}>
           {/* Signature gradient accent at the very top of the sheet */}
@@ -249,11 +315,11 @@ export const CivicHUD = ({
 
           <View style={styles.sheetHeader}>
             <View style={styles.sheetHeaderText}>
-              <Text style={styles.sheetTitle}>Report an Issue</Text>
+              <Text style={styles.sheetTitle}>Report an issue</Text>
               <Text style={styles.sheetSub}>
                 {submitting
-                  ? "Uploading photo & verifying location…"
-                  : "Pick a category, then snap a photo. 3 reports verify a node."}
+                  ? "Uploading your photo and checking your location…"
+                  : "Pick a category, then take a photo. Reports from 3 neighbours verify an issue."}
               </Text>
             </View>
             <View style={styles.sheetHeaderIcon}>
@@ -269,6 +335,9 @@ export const CivicHUD = ({
                 activeOpacity={0.7}
                 disabled={submitting}
                 onPress={() => handlePick(cat.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Report: ${cat.label}`}
+                accessibilityState={{ disabled: submitting }}
               >
                 <View style={styles.categoryIcon}>
                   <Ionicons name={cat.icon as any} size={22} color={C.civic} />
@@ -286,12 +355,13 @@ export const CivicHUD = ({
               <Text style={styles.submittingText}>Submitting report…</Text>
             </View>
           ) : (
-            <TouchableOpacity
-              style={styles.cancelBtn}
+            <Button
+              label="Cancel"
+              variant="secondary"
+              block
               onPress={() => setSheetOpen(false)}
-            >
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
+              style={styles.cancelBtn}
+            />
           )}
         </View>
       </Modal>
@@ -303,7 +373,8 @@ const styles = StyleSheet.create({
   /* ---------- Resonance pill ---------- */
   resonanceWrap: {
     position: "absolute",
-    top: 110,
+    // Below the run panel (components/run/RunHUD.tsx), which is up to ~220 tall.
+    top: 236,
     alignSelf: "center",
     zIndex: 50,
   },
@@ -321,8 +392,8 @@ const styles = StyleSheet.create({
   },
   roleDot: { width: 10, height: 10, borderRadius: 5 },
   roleTextGroup: { justifyContent: "center" },
-  roleLabel: { fontSize: 13, fontWeight: "900", letterSpacing: 1.2 },
-  roleSub: { color: C.textSecondary, fontSize: 10, marginTop: 1 },
+  roleLabel: { fontSize: 13, fontFamily: FONT.black, letterSpacing: 1.2 },
+  roleSub: { color: C.textSecondary, fontSize: KARELA.size.caption, fontFamily: FONT.regular, marginTop: 1 },
   staminaRing: {
     flexDirection: "row",
     alignItems: "center",
@@ -338,57 +409,82 @@ const styles = StyleSheet.create({
     paddingHorizontal: SP.md,
     paddingVertical: SP.xs + 2,
     borderRadius: R.pill,
-    backgroundColor: "rgba(255,255,255,0.08)",
+    backgroundColor: KARELA.color.surfaceSoft,
   },
-  staminaText: { color: C.textPrimary, fontSize: 15, fontWeight: "800" },
-  staminaPct: { color: C.textMuted, fontSize: 10, marginLeft: 1 },
-  staminaTextOnBrand: { color: "#04210A", fontSize: 15, fontWeight: "900" },
-  staminaPctOnBrand: { color: "#04210A", fontSize: 10, marginLeft: 1, fontWeight: "800" },
+  staminaText: { color: C.textPrimary, fontSize: 15, fontFamily: FONT.bold },
+  staminaPct: { color: C.textMuted, fontSize: KARELA.size.caption, fontFamily: FONT.regular, marginLeft: 1 },
+  staminaTextOnBrand: { color: C.onBright, fontSize: 15, fontFamily: FONT.black },
+  staminaPctOnBrand: { color: C.onBright, fontSize: KARELA.size.caption, marginLeft: 1, fontFamily: FONT.bold },
 
   /* ---------- FAB ---------- */
   fabWrap: {
     position: "absolute",
     left: SP.lg,
     bottom: 150,
-    alignItems: "center",
     zIndex: 50,
+    overflow: "visible",
   },
   fab: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: SP.sm + 2,
+    height: 52, // above the 48 tap minimum
+    paddingLeft: SP.sm,
+    paddingRight: SP.xl,
+    borderRadius: R.pill,
+    // thin light edge so the pill reads against bright map tiles too
+    borderWidth: 1,
+    borderColor: "rgba(255,214,10,0.45)", // gold at 45%
+  },
+  // A shadow is right here: the button floats over the map.
+  fabActiveShadow: KARELA.glow.civic,
+  fabMuted: { borderColor: C.border },
+  fabIconWell: {
+    width: 36,
+    height: 36,
+    borderRadius: R.md,
+    backgroundColor: "rgba(4,33,10,0.12)", // dark ink at 12%
     justifyContent: "center",
     alignItems: "center",
   },
-  fabActiveShadow: {
-    elevation: 10,
-    shadowColor: C.civic,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.55,
-    shadowRadius: 8,
+  fabIconWellMuted: { backgroundColor: C.border },
+  // Viewfinder corners, like the site's report screen
+  corner: {
+    position: "absolute",
+    width: 8,
+    height: 8,
+    borderColor: C.onBright,
   },
+  cornerTL: { top: 5, left: 5, borderTopWidth: 2, borderLeftWidth: 2, borderTopLeftRadius: 3 },
+  cornerTR: { top: 5, right: 5, borderTopWidth: 2, borderRightWidth: 2, borderTopRightRadius: 3 },
+  cornerBL: { bottom: 5, left: 5, borderBottomWidth: 2, borderLeftWidth: 2, borderBottomLeftRadius: 3 },
+  cornerBR: { bottom: 5, right: 5, borderBottomWidth: 2, borderRightWidth: 2, borderBottomRightRadius: 3 },
+  fabText: {
+    color: C.onBright,
+    fontSize: KARELA.size.body,
+    fontFamily: FONT.bold,
+  },
+  fabTextMuted: { color: C.textSecondary },
   fabBadge: {
     position: "absolute",
-    top: -3,
-    right: -3,
-    minWidth: 22,
-    height: 22,
-    borderRadius: 11,
+    top: -8,
+    right: -8,
+    minWidth: 24,
+    height: 24,
+    borderRadius: 12,
     justifyContent: "center",
     alignItems: "center",
-    paddingHorizontal: SP.xs,
+    paddingHorizontal: 6,
     borderWidth: 2,
-    borderColor: "#0d0d0d",
+    borderColor: KARELA.color.bg,
   },
-  fabBadgeText: { color: "#04210A", fontSize: 10, fontWeight: "900" },
-  fabLabel: {
-    color: C.textPrimary,
-    fontSize: 10,
-    fontWeight: "700",
-    marginTop: SP.xs + 2,
-    letterSpacing: 0.5,
-    textShadowColor: "rgba(0,0,0,0.8)",
-    textShadowRadius: 4,
+  fabBadgeText: {
+    color: C.onBright,
+    fontSize: KARELA.size.caption,
+    lineHeight: 14,
+    fontFamily: FONT.black,
+    includeFontPadding: false, // Android adds padding that pushed the digit out
+    textAlignVertical: "center",
   },
 
   /* ---------- Bottom sheet ---------- */
@@ -422,7 +518,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#3A3A3A",
+    backgroundColor: KARELA.color.textFaint,
     alignSelf: "center",
     marginBottom: SP.xl,
   },
@@ -438,14 +534,15 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(255,107,53,0.12)",
+    backgroundColor: C.civicTint,
     justifyContent: "center",
     alignItems: "center",
   },
-  sheetTitle: { color: C.textPrimary, fontSize: 20, fontWeight: "800", letterSpacing: 0.3 },
+  sheetTitle: { color: C.textPrimary, fontSize: 20, fontFamily: FONT.bold },
   sheetSub: {
     color: C.textSecondary,
-    fontSize: 12,
+    fontSize: KARELA.size.label,
+    fontFamily: FONT.regular,
     marginTop: SP.xs + 1,
     lineHeight: 17,
   },
@@ -470,19 +567,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(255,107,53,0.12)",
+    backgroundColor: C.civicTint,
     justifyContent: "center",
     alignItems: "center",
   },
-  categoryLabel: { color: C.textPrimary, fontSize: 13, fontWeight: "600", flex: 1 },
-  cancelBtn: {
-    marginTop: SP.xl,
-    paddingVertical: SP.lg,
-    borderRadius: R.md,
-    backgroundColor: C.cancel,
-    alignItems: "center",
-  },
-  cancelText: { color: C.textSecondary, fontWeight: "700", fontSize: 14 },
+  categoryLabel: { color: C.textPrimary, fontSize: 13, fontFamily: FONT.medium, flex: 1 },
+  cancelBtn: { marginTop: SP.xl },
   submittingRow: {
     marginTop: SP.xl,
     paddingVertical: SP.lg,
@@ -493,5 +583,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: SP.md,
   },
-  submittingText: { color: C.textSecondary, fontWeight: "700", fontSize: 13 },
+  submittingText: { color: C.textSecondary, fontFamily: FONT.bold, fontSize: 13 },
 });

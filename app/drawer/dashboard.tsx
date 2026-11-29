@@ -1,9 +1,16 @@
+import { TodayCard } from "@/components/TodayCard";
+import { getNearbyNodes } from "@/services/engines/CivicEngine";
+import { dayKey } from "@/services/calendarData";
+import { getEffectiveStreak, isStreakAtRisk } from "@/services/streakService";
+import { Button, IconButton } from "@/components/ui/Button";
+import { Avatar } from "@/components/ui/Avatar";
+import { useBuffs } from "@/services/buffs";
+import { Screen } from "@/components/ui/Screen";
 import { QuestCard } from "@/components/QuestCard";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useNavigation } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { router, useIsFocused, useNavigation } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
     Image,
@@ -14,7 +21,7 @@ import {
     StatusBar,
     StyleSheet,
     Text,
-    TextInput,
+    Pressable,
     TouchableOpacity,
     TouchableWithoutFeedback,
     View,
@@ -24,7 +31,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 // Custom Hooks & Styles
 import AniView from "@/components/AniModel";
-import { DynamicDock } from "@/components/DynamicDock";
 import { PlayerCard } from "@/components/PlayerCard";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
@@ -34,12 +40,13 @@ import {
 } from "@/services/database/supabase/missions";
 import { dashboard_ui } from "@/styles/dashboardStyle";
 import { ghostMapStyle } from "@/styles/ghostMapStyle";
-import { theme } from "@/styles/theme";
+import { getWeatherLine, getWeatherTier, WeatherTier } from "@/services/weatherSafety";
 import type { DrawerNavigationProp } from "expo-router/drawer";
 
 
 export default function Dashboard() {
   const { profile, loading } = useAuth();
+  const buffs = useBuffs();
   const mapRef = useRef<MapView>(null);
   const [activeGhostData] = useState<any[]>([]);
 
@@ -50,7 +57,9 @@ export default function Dashboard() {
   const [isKeyboardVisible, setKeyboardVisible] = useState(false);
   const currentXP = Number(profile?.stats?.xp || 0);
   const currentLevel = Number(profile?.stats?.level || 1);
-  const currentStreak = Number(profile?.stats?.streak || 0);
+  const currentStreak = getEffectiveStreak(profile?.stats);
+  const lastActive = profile?.stats?.last_active_date;
+  const ranToday = !!lastActive && dayKey(new Date(lastActive)) === dayKey(new Date());
   const navigation = useNavigation<DrawerNavigationProp<any>>();
   const [currentAniAction, setCurrentAniAction] = useState(
     "Female_rig|female_IDLE",
@@ -58,6 +67,22 @@ export default function Dashboard() {
   const [activeMissions, setActiveMissions] = useState<any[]>([]);
 
   const isFocused = useIsFocused();
+
+  // Nearby reports that need someone, for the Today card. Fetched once per
+  // visit to this screen, not on every GPS fix (prepaid data).
+  const [needsCheckCount, setNeedsCheckCount] = useState(0);
+  const nodesFetched = useRef(false);
+  useEffect(() => {
+    if (!isFocused) {
+      nodesFetched.current = false;
+      return;
+    }
+    if (nodesFetched.current || !currentLocation?.latitude) return;
+    nodesFetched.current = true;
+    getNearbyNodes(currentLocation.latitude, currentLocation.longitude, 500).then((nodes) =>
+      setNeedsCheckCount(nodes.filter((n) => n.status === "pending" || n.status === "aging").length),
+    );
+  }, [isFocused, currentLocation?.latitude, currentLocation?.longitude]);
 
   useEffect(() => {
     if (isFocused) {
@@ -73,11 +98,16 @@ export default function Dashboard() {
     desc: string;
     city: string;
     icon: string;
+    tier: WeatherTier | null; // null until real weather has loaded
+    status: "loading" | "ok" | "unavailable";
   }>({
     temp: "--",
     desc: "Loading...",
     city: "Unknown",
     icon: "01d",
+    tier: null,
+    // Without a key there is nothing to load, so say so instead of "Checking..." forever.
+    status: process.env.EXPO_PUBLIC_WEATHER_API_KEY ? "loading" : "unavailable",
   });
 
   // --- RECENTER LOGIC ---
@@ -127,10 +157,15 @@ export default function Dashboard() {
           desc: data.weather[0].description,
           city: data.name,
           icon: data.weather[0].icon,
+          tier: getWeatherTier(data),
+          status: "ok",
         });
+      } else {
+        setWeather((prev) => ({ ...prev, status: "unavailable" }));
       }
     } catch (error) {
       console.error("Weather Fetch failed:", error);
+      setWeather((prev) => ({ ...prev, status: "unavailable" }));
     }
   };
 
@@ -172,7 +207,9 @@ export default function Dashboard() {
       // 1. Guard: Don't run if still loading or data is missing
       if (loading || !profile?.uid || !profile?.stats) return;
 
-      const today = new Date().toISOString().split("T")[0];
+      // Same local-day key QuestEngine saves in last_daily_reset (not the UTC date,
+      // which is still "yesterday" in the Philippines until 8 AM).
+      const today = dayKey(new Date());
       const lastDaily = profile.stats.last_daily_reset;
 
       // Already done today OR already attempted this session — skip entirely
@@ -206,7 +243,8 @@ export default function Dashboard() {
   }, [isFocused, profile, loading]); // Added profile and loading for better sync
 
   return (
-    <SafeAreaView style={[theme.container, { backgroundColor: KARELA.color.bg }]}>
+    <Screen variant="default">
+    <SafeAreaView style={{ flex: 1 }}>
       <StatusBar barStyle="light-content" />
 
       <KeyboardAvoidingView
@@ -217,10 +255,10 @@ export default function Dashboard() {
         <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
           <ScrollView
             showsVerticalScrollIndicator={false}
-            style={{ backgroundColor: KARELA.color.bg }}
+            style={{ backgroundColor: "transparent" }}
             contentContainerStyle={{
               paddingBottom: isKeyboardVisible ? 20 : 160,
-              backgroundColor: KARELA.color.bg,
+              backgroundColor: "transparent",
             }}
           >
             <View style={dashboard_ui.dashboard}>
@@ -229,42 +267,45 @@ export default function Dashboard() {
                 <View style={dashboard_ui.LeftGroup}>
                   <TouchableOpacity
                     onPress={() => router.push("/drawer/profile")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Your profile"
                   >
-                    <Image
-                      source={require("@/assets/images/profile_example.jpg")}
-                      style={dashboard_ui.Image}
-                    />
+                    <Avatar uri={profile?.profilePicture} name={profile?.displayName} size={50} frame={buffs.frame} />
                   </TouchableOpacity>
                   <View>
                     <Text style={dashboard_ui.welcomeText}>Welcome back</Text>
                     <Text style={dashboard_ui.nameText}>
                       {profile?.displayName || "Strider"}
                     </Text>
-                    <Text style={dashboard_ui.LevelLabel}>
-                      LVL {currentLevel} STRIDER
-                    </Text>
                   </View>
                 </View>
-                <TouchableOpacity
-                  style={dashboard_ui.menuButton}
-                  onPress={() => navigation.openDrawer()}
-                >
-                  <Ionicons name="menu" size={32} color={KARELA.color.brand} />
-                </TouchableOpacity>
+                <IconButton icon="menu" label="Open menu" onPress={() => navigation.openDrawer()} />
               </View>
 
               {/* Player Card */}
               <PlayerCard
                 level={currentLevel}
-                username={profile?.username || "Strider_01"}
-                streak={currentStreak}
                 xp={currentXP}
+                streak={currentStreak}
+                streakAtRisk={isStreakAtRisk(profile?.stats)}
                 gems={Number(profile?.stats?.gems || 0)}
+                freezes={Number(profile?.stats?.streak_freeze_count || 0)}
                 onPress={() => router.push("/drawer/progress")}
               />
 
+              <TodayCard
+                streak={currentStreak}
+                ranToday={ranToday}
+                weatherTier={weather.status === "ok" ? weather.tier : null}
+                city={weather.city}
+                needsCheckCount={needsCheckCount}
+                onStartRun={() => router.push("/drawer/maps")}
+                onOpenCalendar={() => router.push("/drawer/calendar")}
+                onOpenMap={() => router.push("/drawer/maps")}
+              />
+
               {/* Map Preview Section */}
-              <Text style={dashboard_ui.sectionTitle}>Active Path-Maker</Text>
+              <Text style={dashboard_ui.sectionTitle}>Your map</Text>
               <View style={dashboard_ui.mapPreviewContainer}>
                 <View
                   style={{
@@ -278,7 +319,10 @@ export default function Dashboard() {
                   {currentLocation?.latitude ? (
                     <MapView
                       ref={mapRef}
-                      provider={Platform.OS === "android" ? "google" : "google"}
+                      // Google + ghostMapStyle on Android; Apple Maps' own dark mode on iOS
+                      // (Google Maps needs extra native setup on iOS and is blank in Expo Go).
+                      provider={Platform.OS === "android" ? "google" : undefined}
+                      userInterfaceStyle="dark"
                       style={StyleSheet.absoluteFill}
                       customMapStyle={ghostMapStyle}
                       showsUserLocation={true}
@@ -299,43 +343,35 @@ export default function Dashboard() {
                       }}
                     >
                       <Text style={{ color: KARELA.color.brand, fontFamily: KARELA.font.medium }}>
-                        INITIALIZING SENSORS...
+                        Finding your location...
                       </Text>
                     </View>
                   )}
                 </View>
 
                 {/* RECENTER BUTTON (Targeting User) */}
-                <TouchableOpacity
-                  style={{
-                    position: "absolute",
-                    left: KARELA.space.md,
-                    top: 1,
-                    backgroundColor: KARELA.color.brand,
-                    borderColor: KARELA.color.brand,
-                    padding: 5,
-                    borderRadius: KARELA.radius.sm,
-                    borderWidth: 1,
-                    zIndex: 10,
-                  }}
+                <IconButton
+                  icon="navigate"
+                  label="Center the map on me"
+                  tone="brand"
                   onPress={recenterMap}
-                >
-                  <Ionicons name="navigate" size={20} color={KARELA.color.textPrimary} />
-                </TouchableOpacity>
+                  style={{ position: "absolute", left: KARELA.space.md, top: KARELA.space.md, zIndex: 10 }}
+                />
 
                 <Image
                   source={require("@/assets/images/Sun.png")}
                   style={dashboard_ui.weatherOverlayIcon}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
                 />
 
-                <TouchableOpacity
-                  style={dashboard_ui.mapButton}
+                <Button
+                  label="Open map"
+                  size="sm"
+                  icon="map-outline"
                   onPress={() => router.push("/drawer/maps")}
-                >
-                  <Text style={dashboard_ui.mapButtonText}>
-                    Click to see more
-                  </Text>
-                </TouchableOpacity>
+                  style={dashboard_ui.mapButton}
+                />
               </View>
 
               {/* Character Avatars */}
@@ -349,38 +385,61 @@ export default function Dashboard() {
                     onPress={() =>
                       setCurrentAniAction("Female_rig|female_WAVE")
                     }
+                    accessibilityRole="button"
+                    accessibilityLabel="Ani. Tap to make her wave."
                   >
-                    <AniView action={currentAniAction} />
+                    <AniView action={currentAniAction} active={isFocused} />
                   </TouchableOpacity>
                   {/* CUSTOMIZE BUTTON */}
-                  <TouchableOpacity
-                    style={dashboard_ui.customizeBtn}
+                  <Button
+                    label="Customize"
+                    variant="secondary"
+                    size="sm"
+                    icon="color-palette-outline"
+                    block
                     onPress={() => router.push("/homepage/CustomizeAni")}
-                  >
-                    <MaterialCommunityIcons
-                      name="palette-swatch"
-                      size={14}
-                      color={KARELA.color.brand}
-                    />
-                    <Text style={dashboard_ui.customizeBtnText}>CUSTOMIZE</Text>
-                  </TouchableOpacity>
+                    style={dashboard_ui.customizeBtn}
+                  />
                 </View>
 
-                {/* RANDEL COLUMN */}
+                {/* YOUR CHARACTER: the user's own avatar, once character creation exists */}
                 <View style={dashboard_ui.characterColumn}>
-                  <Text style={dashboard_ui.characterTitle}>Randel</Text>
-                  <View style={[dashboard_ui.characterBox, { opacity: 0.5 }]}>
+                  <Text style={dashboard_ui.characterTitle}>You</Text>
+                  <View style={[dashboard_ui.characterBox, dashboard_ui.characterLocked]}>
                     <MaterialCommunityIcons
-                      name="lock"
+                      name="account-plus-outline"
                       size={32}
-                      color={KARELA.color.textFaint}
+                      color={KARELA.color.textMuted}
                     />
+                    <Text style={dashboard_ui.characterLockedText}>Your character is coming soon</Text>
                   </View>
                 </View>
               </View>
+              {/* Indoor workout: gym, treadmill, home (app/indoor.tsx) */}
+              <TouchableOpacity
+                onPress={() => router.push("/indoor")}
+                accessibilityRole="button"
+                accessibilityLabel="Indoor workout. Time a gym, treadmill or home session."
+                style={[dashboard_ui.chatCardContainer, { marginTop: 20 }]}
+              >
+                <View style={[dashboard_ui.chatContent, { flexDirection: "row", alignItems: "center" }]}>
+                  <Ionicons name="barbell" size={28} color={KARELA.color.brand} />
+                  <View style={{ marginLeft: 14, flex: 1 }}>
+                    <Text style={[dashboard_ui.chatText, { fontFamily: KARELA.font.bold }]}>Indoor workout</Text>
+                    <Text style={[dashboard_ui.chatText, { color: KARELA.color.textMuted, marginTop: 2 }]}>
+                      Gym, treadmill or home. Start a timer.
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={20} color={KARELA.color.textMuted} />
+                </View>
+              </TouchableOpacity>
               {/* Chat with Ani */}
               <Text style={dashboard_ui.sectionTitle}>Chat with Ani</Text>
-              <TouchableOpacity onPress={() => router.push("/drawer/ai_coach")}>
+              <TouchableOpacity
+                onPress={() => router.push("/drawer/ai_coach")}
+                accessibilityRole="button"
+                accessibilityLabel="Chat with Ani"
+              >
                 <View style={dashboard_ui.chatCardContainer}>
                   <LinearGradient
                     colors={KARELA.gradients.brand}
@@ -388,25 +447,24 @@ export default function Dashboard() {
                   />
                   <View style={dashboard_ui.chatContent}>
                     <Text style={dashboard_ui.chatText}>
-                      My sensors see {weather.desc} in {weather.city}
-                      {/* Wrap weather.temp in Number() to fix the comparison error */}
-                      {weather.temp !== "--" && Number(weather.temp) > 30
-                        ? " — It's a bit hot out there, stay hydrated!"
-                        : " — Conditions are optimal for a run!"}
+                      {getWeatherLine(weather)}
                     </Text>
-                    <View style={dashboard_ui.nestedInputContainer}>
-                      <TextInput
-                        placeholder="Ask Ani anything..."
-                        placeholderTextColor={KARELA.color.textMuted}
-                        style={dashboard_ui.nestedInput}
-                        returnKeyType="send"
-                      />
-                      <TouchableOpacity
+                    {/* Looks like a field, opens the chat (typing here used to go nowhere). */}
+                    <Pressable
+                      style={dashboard_ui.nestedInputContainer}
+                      onPress={() => router.push("/drawer/ai_coach")}
+                      accessibilityRole="button"
+                      accessibilityLabel="Message Ani"
+                    >
+                      <Text style={[dashboard_ui.nestedInput, { color: KARELA.color.textMuted }]}>Message Ani</Text>
+                      <IconButton
+                        icon="arrow-forward"
+                        label="Open chat with Ani"
+                        tone="brand"
+                        size={40}
                         onPress={() => router.push("/drawer/ai_coach")}
-                      >
-                        <Text style={{ color: KARELA.color.textPrimary, fontSize: 18 }}>➔</Text>
-                      </TouchableOpacity>
-                    </View>
+                      />
+                    </Pressable>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -423,18 +481,7 @@ export default function Dashboard() {
                 <Text style={[dashboard_ui.sectionTitle, { marginBottom: 0 }]}>
                   Quest Progress
                 </Text>
-                <TouchableOpacity onPress={() => router.push("/drawer/quests")}>
-                  <Text
-                    style={{
-                      color: KARELA.color.brand,
-                      fontSize: KARELA.size.label,
-                      fontFamily: KARELA.font.bold,
-                      marginRight: 5,
-                    }}
-                  >
-                    VIEW ALL
-                  </Text>
-                </TouchableOpacity>
+                <Button label="View all" variant="link" size="sm" onPress={() => router.push("/drawer/quests")} />
               </View>
 
               <View style={{ marginBottom: 20 }}>
@@ -460,12 +507,11 @@ export default function Dashboard() {
                       <Text
                         style={{
                           color: KARELA.color.brand,
-                          fontSize: KARELA.size.caption,
-                          fontFamily: KARELA.font.black,
-                          letterSpacing: 1,
+                          fontSize: KARELA.size.label,
+                          fontFamily: KARELA.font.bold,
                         }}
                       >
-                        DAILY SOLO OPS ACTIVE
+                        Today&apos;s quests
                       </Text>
                     </View>
 
@@ -481,6 +527,8 @@ export default function Dashboard() {
                   <TouchableOpacity
                     style={dashboard_ui.chatCardContainer}
                     onPress={() => router.push("/drawer/quests")}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open quests"
                   >
                     <View
                       style={[
@@ -499,8 +547,7 @@ export default function Dashboard() {
                           { textAlign: "center", color: KARELA.color.textMuted, marginTop: 10 },
                         ]}
                       >
-                        No active missions detected.{"\n"}Visit the Quest Board
-                        to generate intel.
+                        No quests yet.{"\n"}Open Quests and Ani will pick one for you.
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -512,9 +559,7 @@ export default function Dashboard() {
         </TouchableWithoutFeedback>
       </KeyboardAvoidingView>
 
-      {/* 3. THE DOCK - Placed OUTSIDE the ScrollView but INSIDE the root View 
-            This ensures it floats on top of the content. */}
-      {!isKeyboardVisible && <DynamicDock />}
     </SafeAreaView>
+    </Screen>
   );
 }

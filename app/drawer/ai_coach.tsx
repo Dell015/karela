@@ -1,8 +1,8 @@
+import { Chip, IconButton } from "@/components/ui/Button";
 import { KARELA } from "@/styles/designSystem";
 import { Screen } from "@/components/ui/Screen";
-import { Feather, FontAwesome5, Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -12,13 +12,14 @@ import {
     StyleSheet,
     Text,
     TextInput,
-    TouchableOpacity,
     View,
 } from "react-native";
 
 // 1. SERVICES & AUTH
 import { useAuth } from "@/context/AuthContext";
 import { GEMINI_MODEL } from "@/services/ai/aiService";
+import { ANI_DISCLOSURE, ANI_RULES } from "@/services/ai/aniPersona";
+import { demoReply, hasDemoReply } from "@/services/ai/demoReplies";
 import { getProfile } from "@/services/database/supabase/profiles";
 import { getRecentRunMemories } from "@/services/database/supabase/runService";
 import { GoogleGenerativeAI } from "@google/generative-ai";
@@ -30,6 +31,10 @@ interface Message {
   timestamp: Date;
   isAnalysis?: boolean;
 }
+
+/** How much of the chat goes back to Ani with each message. */
+const MAX_TURNS_SENT = 6;
+const MAX_TURN_CHARS = 400;
 
 // 2. INITIALIZE CLIENT
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || "";
@@ -82,15 +87,14 @@ export default function AiCoach() {
     {
       id: 1,
       text: recentMemories.length > 0 ? "Analyze my last run" : "How to start?",
-      icon: "stopwatch",
-      lib: FontAwesome5,
+      icon: "stopwatch-outline" as const,
     },
-    { id: 2, text: "My progress", icon: "trending-up", lib: Feather },
-    { id: 3, text: "Best shoes for me?", icon: "shopping-bag", lib: Feather },
+    { id: 2, text: "My progress", icon: "trending-up-outline" as const },
+    { id: 3, text: "Best shoes for me?", icon: "bag-outline" as const },
   ];
 
   const clearChat = () => {
-    Alert.alert("Clear Audit", "Wipe conversation history?", [
+    Alert.alert("Clear chat?", "This clears your conversation with Ani.", [
       { text: "Cancel", style: "cancel" },
       { text: "Clear", style: "destructive", onPress: () => setMessages([]) },
     ]);
@@ -100,8 +104,8 @@ export default function AiCoach() {
     const textToSend = textOverride || inputText;
     if (!textToSend.trim() || isTyping) return;
 
-    if (!API_KEY) {
-      Alert.alert("System Error", "Kinetic link failed: API Key missing.");
+    if (!API_KEY && !hasDemoReply(textToSend)) {
+      Alert.alert("Ani isn't available", "Ani isn't set up in this version of the app yet.");
       return;
     }
 
@@ -117,7 +121,16 @@ export default function AiCoach() {
     setIsTyping(true);
 
     try {
+      if (!API_KEY) throw new Error("No Gemini key in this build.");
       const stats = userProfile?.stats;
+
+      // Ani remembers this conversation: the last few turns go with each message
+      // (not the error line). Kept short, so a long chat doesn't raise the cost.
+      const conversation = messages
+        .filter((m) => m.id !== "err")
+        .slice(-MAX_TURNS_SENT)
+        .map((m) => `${m.sender === "user" ? "User" : "Ani"}: ${m.text.slice(0, MAX_TURN_CHARS)}`)
+        .join("\n");
 
       const memoryPrompt =
         recentMemories.length > 0
@@ -133,10 +146,10 @@ export default function AiCoach() {
 
       // OPTIMIZED: Compact system context — saves ~50% tokens per message
       const result = await model.generateContent(
-        `You are Ani, a supportive running coach. Athlete: ${userProfile?.displayName || "Strider"}, ${stats?.weight || 70}kg, level ${stats?.level || 1}. ${memoryPrompt} Be conversational, short, witty. If off-topic, redirect to running.\n\nUser: ${textToSend}`
+        `${ANI_RULES} Athlete: ${userProfile?.displayName || "Strider"}, ${stats?.weight || 70}kg, level ${stats?.level || 1}. ${memoryPrompt} If off-topic, gently bring it back to running, walking or civic quests.${conversation ? `\n\nConversation so far:\n${conversation}` : ""}\n\nUser: ${textToSend}`
       );
 
-      const response = await result.response;
+      const response = result.response;
       const aiText = response.text();
 
       const aiMsg: Message = {
@@ -149,12 +162,35 @@ export default function AiCoach() {
 
       setMessages((prev) => [...prev, aiMsg]);
     } catch (error) {
+      // Development builds only: the quick-reply buttons still get a premade
+      // answer (services/ai/demoReplies.ts), so the screen can be demoed
+      // without a working Gemini key. Release builds show the error below.
+      const demo = await demoReply(textToSend, {
+        userId: user?.uid,
+        name: userProfile?.displayName ?? user?.displayName,
+        stats: userProfile?.stats,
+      }).catch(() => null);
+      if (demo) {
+        // A plain log, not an error, so no red box covers a screenshot.
+        console.log("Ani: Gemini didn't answer, showing a premade demo reply (development builds only).", String(error));
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: (Date.now() + 1).toString(),
+            text: demo,
+            sender: "ai",
+            timestamp: new Date(),
+            isAnalysis: textToSend.toLowerCase().includes("analyze"),
+          },
+        ]);
+        return;
+      }
       console.error("Coach Link Error:", error);
       setMessages((prev) => [
         ...prev,
         {
           id: "err",
-          text: "Kinetic link lost. Let's try that again.",
+          text: "Sorry, I couldn't reply just now. Check your connection and try again.",
           sender: "ai",
           timestamp: new Date(),
         },
@@ -170,17 +206,10 @@ export default function AiCoach() {
 
       <View style={styles.header}>
         <View style={styles.headerLeft}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backBtn}
-          >
-            <Feather name="chevron-left" size={32} color={KARELA.color.textPrimary} />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Kinetic Coach</Text>
+          <IconButton icon="chevron-back" label="Back" onPress={() => router.back()} />
+          <Text style={styles.headerTitle}>Ani</Text>
         </View>
-        <TouchableOpacity onPress={clearChat} style={styles.refreshBtn}>
-          <Feather name="refresh-cw" size={20} color={KARELA.color.brand} />
-        </TouchableOpacity>
+        <IconButton icon="refresh" label="Clear chat" onPress={clearChat} />
       </View>
 
       <KeyboardAvoidingView
@@ -197,28 +226,22 @@ export default function AiCoach() {
           {messages.length === 0 ? (
             <View style={styles.emptyStateContainer}>
               <Text style={styles.greetingTitle}>
-                👋 Hello, {user?.displayName?.split(" ")[0] || "Stryder"}
+                Hello, {user?.displayName?.split(" ")[0] || "Strider"}
               </Text>
               <Text style={styles.greetingSubtitle}>
-                Let&apos;s audit{"\n"}your effort.
+                How&apos;s your{"\n"}body today?
               </Text>
               <View style={styles.chipsContainer}>
                 {QUICK_ACTIONS.map((action) => (
-                  <TouchableOpacity
+                  <Chip
                     key={action.id}
-                    style={styles.chip}
+                    label={action.text}
+                    icon={action.icon}
                     onPress={() => handleSend(action.text)}
-                  >
-                    <action.lib
-                      name={action.icon as any}
-                      size={16}
-                      color={KARELA.color.brand}
-                      style={{ marginRight: KARELA.space.sm }}
-                    />
-                    <Text style={styles.chipText}>{action.text}</Text>
-                  </TouchableOpacity>
+                  />
                 ))}
               </View>
+              <Text style={styles.disclosure}>{ANI_DISCLOSURE}</Text>
             </View>
           ) : (
             <View style={styles.chatContainer}>
@@ -262,19 +285,22 @@ export default function AiCoach() {
         <View style={styles.inputWrapper}>
           <TextInput
             style={styles.input}
-            placeholder="Ask your coach..."
+            placeholder="Message Ani"
+            accessibilityLabel="Message Ani"
             placeholderTextColor={KARELA.color.textMuted}
             value={inputText}
             onChangeText={setInputText}
             onSubmitEditing={() => handleSend()}
           />
-          <TouchableOpacity onPress={() => handleSend()} style={styles.sendBtn}>
-            <Ionicons
-              name="paper-plane"
-              size={20}
-              color={inputText ? KARELA.color.brand : KARELA.color.textFaint}
-            />
-          </TouchableOpacity>
+          <IconButton
+            icon="paper-plane"
+            label="Send"
+            tone={inputText.trim() ? "brand" : "plain"}
+            iconColor={inputText.trim() ? undefined : KARELA.color.textFaint}
+            size={44}
+            disabled={!inputText.trim()}
+            onPress={() => handleSend()}
+          />
         </View>
       </KeyboardAvoidingView>
     </Screen>
@@ -313,6 +339,13 @@ const styles = StyleSheet.create({
     marginBottom: 30,
   },
   chipsContainer: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  disclosure: {
+    color: KARELA.color.textSecondary,
+    fontSize: KARELA.size.label,
+    fontFamily: KARELA.font.regular,
+    lineHeight: 18,
+    marginTop: KARELA.space.xl,
+  },
   chip: {
     flexDirection: "row",
     alignItems: "center",

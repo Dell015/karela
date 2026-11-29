@@ -1,5 +1,5 @@
+import { Button } from "@/components/ui/Button";
 import { KARELA } from "@/styles/designSystem";
-import { db } from '@/services/database/sqlite/database';
 import { PermissionManager } from '@/services/PermissionsManager';
 import MaskedView from '@react-native-masked-view/masked-view';
 import { useFonts } from "expo-font";
@@ -14,15 +14,15 @@ import {
 
 
 // --- 1. CONFIGURATION & ASSETS ---
-const LOGO_IMAGE = require('@/assets/images/Onboarding/karela_logo.png');
+const LOGO_IMAGE = require('@/assets/images/karela_logo.png');
 
 const SLIDES = [
-    { id: '1', title: 'Your journey starts \nwith one step.', description: 'The hardest part is showing up. Let us handle the rest.', image: LOGO_IMAGE },
-    { id: '2', title: 'Run Smarter,\nRun Stronger', description: 'Get personalized coaching plans adapted to your performance.', image: require('@/assets/images/Onboarding/slide2.png') },
-    { id: '3', title: 'Track Every Step', description: 'Real-time stats and GPS tracking to keep you on pace.', image: require('@/assets/images/Onboarding/slide3.png') },
-    { id: '4', title: 'Set Goals\nSee Progress', description: 'Visualize your improvements and smash your personal bests.', image: require('@/assets/images/Onboarding/slide4.png') },
-    { id: '5', title: 'Run With\nConfidence', description: 'Route planning and safety features for peace of mind.', image: require('@/assets/images/Onboarding/slide5.png') },
-    { id: '6', title: 'Ready To\nRun?', description: 'Enable location services to accurately track your runs.', image: require('@/assets/images/Onboarding/slide6.png') },
+    { id: '1', title: 'Your run starts\nwith one step.', description: 'The hardest part is showing up. Ani helps with the rest.', image: LOGO_IMAGE },
+    { id: '2', title: 'A coach who\nreads your day', description: 'Ani adjusts your quests to how your body and the weather are doing.', image: require('@/assets/images/Onboarding/slide2.png') },
+    { id: '3', title: 'Every step\ncounts', description: 'Tracking keeps working with no signal and syncs when you are back online.', image: require('@/assets/images/Onboarding/slide3.png') },
+    { id: '4', title: 'Race your\nghost', description: 'Your ghost is built from how you actually run, not from your personal best.', image: require('@/assets/images/Onboarding/slide4.png') },
+    { id: '5', title: 'Safety\ncomes first', description: 'Ani checks the weather and never pushes you to run in a storm.', image: require('@/assets/images/Onboarding/slide5.png') },
+    { id: '6', title: 'Ready to\nrun?', description: 'Allow location so Karela can track your runs.', image: require('@/assets/images/Onboarding/slide6.png') },
 ];
 
 // --- 2. HELPER COMPONENTS ---
@@ -62,29 +62,13 @@ const CustomSplashScreen = ({ onFinish }: { onFinish: () => void }) => {
     return (
         <Animated.View style={[styles.splashContainer, { opacity }]}>
             <View style={styles.splashLogoContainer}>
-                <Image source={LOGO_IMAGE} style={styles.splashLogo} />
+                <Image source={LOGO_IMAGE} style={styles.splashLogo} accessible accessibilityRole="image" accessibilityLabel="Karela" />
             </View>
             <View style={styles.loadingBarTrack}>
                 <Animated.View style={[styles.loadingBarFill, { width: widthInterp }]} />
             </View>
         </Animated.View>
     );
-};
-
-export const seedTestData = () => {
-  for (let i = 1; i <= 30; i++) {
-    const fakeDate = new Date();
-    fakeDate.setDate(fakeDate.getDate() - i);
-    
-    db.runSync(
-      'INSERT INTO ghost_runs (date, distance, duration) VALUES (?, ?, ?)',
-      // Epoch ms, matching saveGhostRun. An ISO string would be stored as TEXT
-      // in this INTEGER column, and TEXT always sorts above INTEGER in SQLite,
-      // so every seeded row would match every `WHERE date >= ?` range.
-      [fakeDate.getTime(), Math.floor(Math.random() * 5000) + 1000, 1200]
-    );
-  }
-  console.log("30 Days of testing data injected!");
 };
 
 // --- 3. MAIN COMPONENT ---
@@ -161,7 +145,7 @@ export default function Index() {
                     renderItem={({ item }) => (
                         <View style={[styles.itemContainer, { width }]}>
                             <View style={styles.imageContainer}>
-                                <Image source={item.image} style={[styles.image, { width: width * 0.9 }]} />
+                                <Image source={item.image} style={[styles.image, { width: width * 0.9 }]} accessibilityElementsHidden importantForAccessibility="no" />
                             </View>
                             <View style={styles.textContainer}>
                                 <View style={styles.titleWrapper}>
@@ -190,9 +174,7 @@ export default function Index() {
                     <Animated.View style={[styles.skipContainer, {
                         opacity: morphAnim.interpolate({ inputRange: [0, 0.3], outputRange: [1, 0], extrapolate: 'clamp' })
                     }]}>
-                        <TouchableOpacity onPress={() => router.push("/auth/login")} style={styles.skipButton}>
-                            <Text style={styles.skipText}>Skip</Text>
-                        </TouchableOpacity>
+                        <Button label="Skip" variant="link" onPress={() => router.push("/auth/login")} />
                     </Animated.View>
 
                     <View style={styles.centerWrapper}>
@@ -202,7 +184,20 @@ export default function Index() {
                                 translateX: morphAnim.interpolate({ inputRange: [0, 1], outputRange: [width / 2 - 90, 0] })
                             }]
                         }]}>
-                            <TouchableOpacity style={styles.primaryButtonFill} onPress={scrollToNext} activeOpacity={0.8}>
+                            {/* Same look as <Button variant="primary">; kept custom for the grow animation. */}
+                            <LinearGradient
+                                colors={KARELA.gradient}
+                                start={{ x: 0, y: 0 }}
+                                end={{ x: 1, y: 0 }}
+                                style={StyleSheet.absoluteFill}
+                            />
+                            <TouchableOpacity
+                                style={styles.primaryButtonFill}
+                                onPress={scrollToNext}
+                                activeOpacity={0.8}
+                                accessibilityRole="button"
+                                accessibilityLabel={currentIndex === SLIDES.length - 1 ? "Allow location" : "Next"}
+                            >
                                 <View style={styles.buttonTextWrapper}>
                                     <Animated.Text style={[styles.primaryButtonText, {
                                         opacity: morphAnim.interpolate({ inputRange: [0, 0.3], outputRange: [1, 0] }),
@@ -210,7 +205,7 @@ export default function Index() {
                                     }]}>Next</Animated.Text>
                                     <Animated.Text style={[styles.primaryButtonText, {
                                         opacity: morphAnim.interpolate({ inputRange: [0.7, 1], outputRange: [0, 1] })
-                                    }]}>Allow Access</Animated.Text>
+                                    }]}>Allow location</Animated.Text>
                                 </View>
                             </TouchableOpacity>
                         </Animated.View>
@@ -225,7 +220,7 @@ export default function Index() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: KARELA.color.bg },
-    splashContainer: { ...StyleSheet.absoluteFill, backgroundColor: '#000', zIndex: 100, alignItems: 'center', justifyContent: 'center' },
+    splashContainer: { ...StyleSheet.absoluteFill, backgroundColor: KARELA.color.bg, zIndex: 100, alignItems: 'center', justifyContent: 'center' },
     splashLogo: { width: 120, height: 120, resizeMode: 'contain' },
     splashLogoContainer: { flex: 1, justifyContent: 'center' },
     loadingBarTrack: { width: '60%', height: 4, backgroundColor: KARELA.color.surfaceSoft, borderRadius: 2, marginBottom: 100, overflow: 'hidden' },
@@ -243,9 +238,7 @@ const styles = StyleSheet.create({
     footerRow: { width: '100%', height: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 30 },
     skipContainer: { position: 'absolute', left: 30, zIndex: 2 },
     centerWrapper: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    skipButton: { padding: 10 },
-    skipText: { color: KARELA.color.textSecondary, fontFamily: KARELA.font.bold, fontSize: 16 },
-    morphedButtonContainer: { height: 56, backgroundColor: KARELA.color.brand, borderRadius: KARELA.radius.xl, overflow: 'hidden' },
+    morphedButtonContainer: { height: 52, borderRadius: KARELA.radius.pill, overflow: 'hidden' },
     primaryButtonFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     buttonTextWrapper: { alignItems: 'center', justifyContent: 'center', width: '100%' },
     primaryButtonText: { color: KARELA.color.onBright, fontFamily: KARELA.font.bold, fontSize: 16 },

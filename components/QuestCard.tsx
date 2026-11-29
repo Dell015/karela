@@ -96,6 +96,8 @@ export const QuestCard = ({ overallCompletion, quests }: QuestCardProps) => {
         <TouchableOpacity
           style={styles.iconButtonContainer}
           onPress={() => router.push("/drawer/quests")}
+          accessibilityRole="button"
+          accessibilityLabel="Open all quests"
         >
           <LinearGradient
             colors={KARELA.gradients.brand}
@@ -130,7 +132,12 @@ export const QuestCard = ({ overallCompletion, quests }: QuestCardProps) => {
         <Text style={styles.sectionTitle}>Active Quests</Text>
 
         {quests.map((quest) => (
-          <View key={quest.id} style={styles.questRow}>
+          <View
+            key={quest.id}
+            style={styles.questRow}
+            accessible
+            accessibilityLabel={`${quest.mission}, ${Math.round(Math.min(quest.progress, 1) * 100)} percent done, ${quest.xp} XP`}
+          >
             {/* Title */}
             <Text style={styles.questMissionText} numberOfLines={1}>
               {quest.mission}

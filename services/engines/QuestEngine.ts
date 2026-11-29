@@ -23,12 +23,14 @@ import {
   updateMission,
 } from "../database/supabase/missions";
 import { incrementStats, setStats } from "../database/supabase/profiles";
+import { callRpc, RpcError } from "../rpc";
 import {
   assignOnboardingQuest,
   getOnboardingDay,
   shouldAssignOnboardingQuest,
 } from "../onboarding";
 import { getStreakMultiplier } from "../streakMultiplier";
+import { getEffectiveStreak } from "../streakService";
 import { DecayModel } from "./AdaptiveGhostEngine";
 
 // ============================================================
@@ -197,10 +199,10 @@ const generateSystemDistanceQuest = (
   const xp = scaleXP(frequency, level);
 
   const titles: Record<QuestFrequency, string[]> = {
-    daily: ["Daily Patrol", "Baseline Run", "Sector Sweep", "Morning Recon"],
-    weekly: ["Weekly Expedition", "Long Haul", "Distance Push", "Endurance Test"],
-    monthly: ["Monthly Marathon", "The Gauntlet", "Iron Distance", "Month's Challenge"],
-    limited: ["Flash Mission", "Time Trial", "Quick Op"],
+    daily: ["Daily run", "Easy run", "Steady run", "Morning walk"],
+    weekly: ["Weekly distance", "Long run", "Go a little further", "Weekly goal"],
+    monthly: ["Monthly distance", "Monthly goal", "Monthly push", "Month's challenge"],
+    limited: ["Quick quest", "Time trial", "Short run"],
   };
 
   const titlePool = titles[frequency];
@@ -327,7 +329,7 @@ export const QuestEngine = {
     const weekKey = getWeekKey(now);
     const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
     const level = Number(stats.level || 1);
-    const streak = Number(stats.streak || 0);
+    const streak = getEffectiveStreak(stats);
 
     // --- Check onboarding first ---
     if (shouldAssignOnboardingQuest(stats)) {
@@ -426,8 +428,8 @@ export const QuestEngine = {
 
       if (aiQuest) {
         await addMission(userId, {
-          title: `🤖 ${aiQuest.title}`,
-          description: aiQuest.description || "Ani has a special mission for you.",
+          title: aiQuest.title,
+          description: aiQuest.description || "A quest Ani picked for you.",
           target_value: (aiQuest.goalDistance || 2000) / 1000,  // Convert m → km
           xp_reward: aiQuest.rewardXP || scaleXP("daily", level),
           category: "solo",
@@ -562,6 +564,12 @@ export const QuestEngine = {
   /**
    * Claims a completed quest — awards XP, gems, and updates stats.
    * Returns the total XP awarded (after streak multiplier).
+   *
+   * With supabase/15_server_rewards.sql the server checks the goal and pays
+   * in one step (claim_mission), and first-week quests move onboarding to
+   * the next day. Its refusals ("Finish the quest goal first...") are
+   * thrown as RpcError with a message for the user. Without 15, the old
+   * phone-side claim below runs.
    */
   claimQuest: async (
     userId: string,
@@ -569,6 +577,13 @@ export const QuestEngine = {
     mission: { xpReward: number; type?: string; frequency?: string },
     streak: number
   ): Promise<{ xpAwarded: number; gemsAwarded: number }> => {
+    try {
+      const r = await callRpc<{ xp: number; gems: number }>("claim_mission", { p_mission: missionId });
+      return { xpAwarded: r.xp, gemsAwarded: r.gems };
+    } catch (e) {
+      if (!(e instanceof RpcError && e.notSetUp)) throw e;
+    }
+
     // Validate the mission is actually complete before claiming.
     // getMissions filters on status="active", so a mission that is missing here
     // was already claimed/expired — refuse rather than fail open and re-award.

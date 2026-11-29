@@ -1,18 +1,24 @@
+import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
-import { Stack, useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  AppState,
+  Platform,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
-import MapView, { Callout, Marker, Polyline } from "react-native-maps";
+import MapView, { Circle, Marker, Polyline, Region } from "react-native-maps";
 
 // Hooks & Services
 import { CivicHUD } from "@/components/CivicHUD";
+import { gpsQuality, RunHUD } from "@/components/run/RunHUD";
+import { UserMarker } from "@/components/run/UserMarker";
+import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
+import { Button, IconButton } from "@/components/ui/Button";
 import { NodeDetailModal } from "@/components/NodeDetailModal";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
@@ -21,7 +27,9 @@ import { getLatestGhostRun } from "@/services/database/sqlite/database";
 import {
   CivicCategory,
   CivicNode,
+  describeConsensus,
   getNearbyNodes,
+  getNodeReportCount,
   reconfirmNode,
   submitCivicReport,
   uploadCivicPhoto
@@ -32,19 +40,53 @@ import {
   ResonanceState,
   RunContext,
 } from "@/services/engines/ResonanceSystem";
+import { useLocalSettings } from "@/services/localSettings";
 import { PermissionManager } from "@/services/PermissionsManager";
-import { calculateStreak } from "@/services/statsService";
-import { ghostMapStyle } from "@/styles/ghostMapStyle";
+import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
+import { bayanihanMapStyle, ghostMapStyle } from "@/styles/ghostMapStyle";
+import { civicXpMultiplier, useBuffs } from "@/services/buffs";
+import { guildColor } from "@/services/guilds";
+import { getTerritories, HOLDER_REASON, LandmarkState } from "@/services/territory";
 import { styles } from "@/styles/mapStyles";
+import { clearBackgroundPoints, stopBackgroundTracking } from "@/services/backgroundRun";
+import {
+  discardRun,
+  endInterruptedRun,
+  endRun,
+  getRun,
+  getUnsavedRun,
+  saveRunProgress,
+  startRun,
+} from "@/services/runOutbox";
+
+/**
+ * strokeColors only exists to stop Google Maps (Android) drawing lines in
+ * its default blue. On iPhone (Apple Maps) any strokeColors array switches
+ * the line to react-native-maps' custom gradient renderer instead of Apple's
+ * own; adding a flag (gold geodesic route) crashed there. iPhone uses plain
+ * strokeColor and Apple's built-in renderer.
+ */
+const androidStrokeColors = (points: number, color: string) =>
+  Platform.OS === "android" ? Array.from({ length: points }, () => color) : undefined;
 
 export default function MapScreen() {
   const router = useRouter();
-  const { user, earnGems, gainXP } = useAuth();
+  const { user, earnGems, gainXP, reloadProfile } = useAuth();
   const mapRef = useRef<MapView>(null);
   const [hasZoomed, setHasZoomed] = useState(false);
+  const [mapHeading, setMapHeading] = useState(0);
   const isProcessing = useRef(false);
+  // Time comes from the clock (Date.now), never from counting ticks, so it
+  // stays right if the phone is slow or the app was in the background.
   const [elapsedTime, setElapsedTime] = useState(0);
-  const [physicalMeters, setPhysicalMeters] = useState(0);
+  const startedAtRef = useRef<number | null>(null);
+  const pausedMsRef = useRef(0); // total paused time before the current pause
+  const pauseStartRef = useRef<number | null>(null);
+  const [isPaused, setIsPaused] = useState(false);
+  // Path segments recorded while paused don't count: [from, to] segment indexes.
+  const [pauseRanges, setPauseRanges] = useState<{ from: number; to: number | null }[]>([]);
+  // The run's id in the outbox (services/runOutbox.ts), from Start to End.
+  const runIdRef = useRef<string | null>(null);
   const lastInteractionTime = useRef<number>(0);
   const SNAP_BACK_DELAY = 15000; // 15 seconds in milliseconds
 
@@ -65,6 +107,7 @@ export default function MapScreen() {
     currentLocation,
     currentSpeed,
     compassHeading,
+    gpsAccuracy,
     setIsRacing,
     setPath,
   } = useLocationEngine(activeGhostData);
@@ -79,32 +122,44 @@ export default function MapScreen() {
     updateRemainingPath,
   } = useRouteBuilder(mapRef);
 
-  // --- PHYSICAL DISTANCE TRACKER (Haversine Logic) ---
+  // --- DISTANCE: one sum over the whole path (services/runMath.ts) ---
+  // The same rule the summary and the saved run use, so they always agree.
+  const physicalMeters = useMemo(
+    () =>
+      pathDistance(path, (i) =>
+        pauseRanges.some((r) => i > r.from && (r.to === null || i <= r.to)),
+      ),
+    [path, pauseRanges],
+  );
+  const lastPoint = path[path.length - 1];
+  const inVehicle = !!lastPoint?.isVehicle && !isPaused;
+  const avgPaceS = paceFor(physicalMeters, elapsedTime);
+
+  // --- SHOP AND GUILD: trail colour, map theme, landmark zones ---
+  const buffs = useBuffs();
+  const trailColors = buffs.trail?.length ? buffs.trail : [KARELA.color.brand];
+  const [landmarks, setLandmarks] = useState<LandmarkState[]>([]);
   useEffect(() => {
-    if (isRacing && path.length > 1) {
-      const lastPoint = path[path.length - 1];
-      const prevPoint = path[path.length - 2];
+    let alive = true;
+    getTerritories()
+      .then((t) => alive && setLandmarks(t.landmarks))
+      .catch(() => {}); // not set up yet or offline: the map just has no zones
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-      const R = 6371000; // Earth's radius in meters
-      const dLat = ((lastPoint.latitude - prevPoint.latitude) * Math.PI) / 180;
-      const dLon =
-        ((lastPoint.longitude - prevPoint.longitude) * Math.PI) / 180;
-
-      const a =
-        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-        Math.cos((prevPoint.latitude * Math.PI) / 180) *
-          Math.cos((lastPoint.latitude * Math.PI) / 180) *
-          Math.sin(dLon / 2) *
-          Math.sin(dLon / 2);
-
-      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-      const distanceMoved = R * c;
-
-      if (!lastPoint.isVehicle && distanceMoved > 1.5 && distanceMoved < 40) {
-        setPhysicalMeters((prev) => prev + distanceMoved);
-      }
-    }
-  }, [path, isRacing]);
+  // --- KEEP SCREEN ON (Settings > Keep screen on during runs) ---
+  const localSettings = useLocalSettings();
+  const keepScreenOn = !!localSettings?.keepScreenOn;
+  useEffect(() => {
+    if (!isRacing || !keepScreenOn) return;
+    const tag = "karela-run";
+    activateKeepAwakeAsync(tag).catch(() => {});
+    return () => {
+      deactivateKeepAwake(tag).catch(() => {});
+    };
+  }, [isRacing, keepScreenOn]);
 
   // --- SYNC ENGINE ---
   useEffect(() => {
@@ -115,34 +170,88 @@ export default function MapScreen() {
   }, [currentLocation, isRacing]);
 
   // --- RACE CONTROLS ---
+  const resetRunClock = () => {
+    startedAtRef.current = null;
+    pausedMsRef.current = 0;
+    pauseStartRef.current = null;
+    setIsPaused(false);
+    setPauseRanges([]);
+    setElapsedTime(0);
+  };
+
   const handleStartRace = async () => {
+    if (!user) return;
     const locationAllowed = await PermissionManager.requestLocation();
     if (locationAllowed) {
-      setPhysicalMeters(0);
-      setElapsedTime(0);
+      resetRunClock();
+      runIdRef.current = startRun(user.uid);
+      startedAtRef.current = Date.now();
       setPath([]);
       setIsRacing(true);
     }
   };
 
-  const handleStopRace = async () => {
+  const togglePause = () => {
+    const now = Date.now();
+    if (!isPaused) {
+      pauseStartRef.current = now;
+      setPauseRanges((r) => [...r, { from: path.length - 1, to: null }]);
+      setIsPaused(true);
+    } else {
+      if (pauseStartRef.current) pausedMsRef.current += now - pauseStartRef.current;
+      pauseStartRef.current = null;
+      // The next point recorded bridges the pause; it doesn't count either.
+      setPauseRanges((r) => r.map((x) => (x.to === null ? { ...x, to: path.length } : x)));
+      setIsPaused(false);
+    }
+    tickClock();
+  };
+
+  const finishRun = async () => {
+    const id = runIdRef.current;
+    const seconds = currentElapsed();
+    const meters = Math.floor(physicalMeters);
     setIsRacing(false);
+    resetRunClock();
+    runIdRef.current = null;
+    if (!id) return;
+    try {
+      await endRun(id, meters, seconds, path);
+    } catch (e) {
+      console.error("Run not saved on the phone:", e);
+      Alert.alert("Run not saved", "This run couldn't be saved on your phone. Free up some space and try again next run.");
+      return;
+    }
+    // The summary reads the run from the phone by id, never numbers from the link.
+    router.push({ pathname: "/summary", params: { id } });
+  };
 
-    // 1. Calculate the potential new streak
-    // We call a service that checks if today's run + previous runs form a chain
-    const updatedStreak = calculateStreak();
-
-    router.push({
-      pathname: "/summary",
-      params: {
-        meters: Math.floor(physicalMeters),
-        seconds: elapsedTime,
-        kcal: (physicalMeters * 0.062).toFixed(1),
-        xp: Math.floor(physicalMeters * 0.1),
-        path: JSON.stringify(path),
-        newStreak: updatedStreak, // Pass it to the summary screen to show the user
-      },
-    });
+  const handleStopRace = () => {
+    if (physicalMeters < MIN_SAVE_M) {
+      Alert.alert(
+        "End this run?",
+        `You've covered less than ${MIN_SAVE_M} m, so there's nothing to save yet.`,
+        [
+          { text: "Keep going", style: "cancel" },
+          {
+            text: "Discard run",
+            style: "destructive",
+            onPress: () => {
+              if (runIdRef.current) discardRun(runIdRef.current);
+              runIdRef.current = null;
+              setIsRacing(false);
+              resetRunClock();
+              setPath([]);
+            },
+          },
+        ],
+      );
+      return;
+    }
+    Alert.alert("End this run?", `${kmText(physicalMeters)} km in ${clockText(currentElapsed())}.`, [
+      { text: "Keep going", style: "cancel" },
+      { text: "End run", onPress: finishRun },
+    ]);
   };
 
   // --- FIXED GHOST LOGIC ---
@@ -167,12 +276,12 @@ export default function MapScreen() {
             setIsGhostEnabled(true);
           } catch (e) {
             console.error("Ghost parse error", e);
-            Alert.alert("Error", "Could not load ghost path.");
+            Alert.alert("Couldn't load your ghost", "Try again, or race without a ghost.");
           }
         } else {
           Alert.alert(
-            "No Ghost Found",
-            "Save a run first to race against yourself!",
+            "No ghost yet",
+            "Finish and save a run first. Then you can race against it.",
           );
         }
       } else {
@@ -199,20 +308,139 @@ export default function MapScreen() {
     }
   };
 
-  const handleSpawnFlag = async () => {
-    const camera = await mapRef.current?.getCamera();
-    if (camera?.center) {
-      addCheckpoint(camera.center, currentLocation);
+  // --- FLAG PLACEMENT MODE ---
+  // Tap the flag button (or "Move" on a flag): a marker sits fixed in the
+  // centre of the screen, the user drags the map under it, then confirms.
+  // The centre is tracked from onRegionChangeComplete, so we never ask the
+  // native map for its camera (that call was a crash suspect on iPhone).
+  const [placing, setPlacing] = useState<null | { mode: "add" } | { mode: "move"; index: number }>(null);
+  const mapCenter = useRef<{ latitude: number; longitude: number } | null>(null);
+
+  const handleSpawnFlag = () => setPlacing({ mode: "add" });
+
+  const handleRegionChange = (region: Region, details?: { isGesture?: boolean }) => {
+    mapCenter.current = { latitude: region.latitude, longitude: region.longitude };
+    // iPhone (Apple Maps) can't rotate markers with the map, so the arrow
+    // needs the map's rotation. Android markers turn with the map by themselves.
+    if (Platform.OS === "ios" && mapRef.current) {
+      mapRef.current
+        .getCamera()
+        .then((c) => setMapHeading((prev) => (Math.abs((c.heading ?? 0) - prev) >= 1 ? c.heading ?? 0 : prev)))
+        .catch(() => {});
     }
+    // The user moved the map by hand: pause auto-follow for a while.
+    // Runs on a map event, never during render (the purity rule cannot tell).
+    // eslint-disable-next-line react-hooks/purity
+    if (details?.isGesture) lastInteractionTime.current = Date.now();
   };
 
-  // Timer Logic
-  useEffect(() => {
-    let interval: any;
-    if (isRacing) {
-      interval = setInterval(() => setElapsedTime((prev) => prev + 1), 1000);
+  const confirmPlacement = () => {
+    const center = mapCenter.current ?? currentLocation;
+    if (center && placing) {
+      const point = { latitude: center.latitude, longitude: center.longitude };
+      if (placing.mode === "add") addCheckpoint(point, currentLocation);
+      else moveCheckpoint(placing.index, point, currentLocation);
     }
-    return () => clearInterval(interval);
+    setPlacing(null);
+  };
+
+  // --- RUN CLOCK ---
+  // Seconds since Start, minus paused time, read from the clock.
+  function currentElapsed() {
+    if (!startedAtRef.current) return 0;
+    const now = Date.now();
+    const pausedNow = pauseStartRef.current ? now - pauseStartRef.current : 0;
+    return Math.max(0, Math.floor((now - startedAtRef.current - pausedMsRef.current - pausedNow) / 1000));
+  }
+  function tickClock() {
+    setElapsedTime(currentElapsed());
+  }
+
+  // --- SAVE PROGRESS (every 20 s), so a killed app doesn't lose the run ---
+  const liveRef = useRef({ path, meters: physicalMeters });
+  useEffect(() => {
+    liveRef.current = { path, meters: physicalMeters };
+  }, [path, physicalMeters]);
+  useEffect(() => {
+    if (!isRacing) return;
+    const save = () => {
+      const id = runIdRef.current;
+      if (!id) return;
+      saveRunProgress(id, liveRef.current.meters, currentElapsed(), liveRef.current.path).catch((e) =>
+        console.warn("Run progress not saved:", e),
+      );
+    };
+    const interval = setInterval(save, 20_000);
+    // Leaving the app is when it's most likely to be killed: save now.
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") save();
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+  }, [isRacing]);
+
+  // --- A RUN THAT WAS CUT OFF (app killed) or never saved ---
+  // Checked when the screen opens, not when a run ends here.
+  const racingRef = useRef(isRacing);
+  useEffect(() => {
+    racingRef.current = isRacing;
+  }, [isRacing]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!user || racingRef.current) return;
+      let run = getUnsavedRun(user.uid);
+      if (!run) return;
+      if (run.state === "active") {
+        // Cut off by a force-close: stop any GPS still running for it, and
+        // end it with what was recorded, screen-locked points included.
+        void stopBackgroundTracking();
+        endInterruptedRun(run.id);
+        run = getRun(run.id);
+        if (!run) return;
+      }
+      const runId = run.id;
+      const openSummary = () => router.push({ pathname: "/summary", params: { id: runId } });
+      if (run.meters < MIN_SAVE_M) {
+        discardRun(run.id); // too short to be worth asking about
+        clearBackgroundPoints();
+        return;
+      }
+      const when = new Date(run.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      Alert.alert(
+        "You have an unsaved run",
+        `${kmText(run.meters)} km in ${clockText(run.seconds)}, started at ${when}. Save it, or discard it?`,
+        [
+          {
+            text: "Discard",
+            style: "destructive",
+            onPress: () => {
+              discardRun(run.id);
+              clearBackgroundPoints();
+            },
+          },
+          { text: "Review and save", onPress: openSummary },
+        ],
+        { cancelable: false },
+      );
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [user?.uid]),
+  );
+
+  useEffect(() => {
+    if (!isRacing) return;
+    tickClock();
+    const interval = setInterval(tickClock, 1000);
+    // Coming back from the background: show the right time straight away.
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st === "active") tickClock();
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRacing]);
 
   // --- RESONANCE SYSTEM (Updates immediately + every 5 seconds during a run) ---
@@ -275,25 +503,38 @@ export default function MapScreen() {
     );
 
     if (result.success) {
+      // With supabase/15_server_rewards.sql the server has paid already
+      // (result.reward); before it, the phone pays the same amounts.
+      const boost = civicXpMultiplier(buffs);
+      const boostLine = boost > 1 ? "\nBayanihan Boost: +25% XP" : "";
+      const pay = async (xp: number, gems: number) => {
+        if (result.reward) {
+          await reloadProfile();
+          return result.reward;
+        }
+        await gainXP(Math.round(xp * boost));
+        await earnGems(gems);
+        return { xp, gems };
+      };
       if (result.consensus_reached) {
         // Node verified — full reward
-        await gainXP(200);
-        await earnGems(20);
+        const paid = await pay(200, 20);
         Alert.alert(
-          "Node Verified! 🎉",
-          "Community confirmed this issue!\n+200 XP  •  +20 Gems",
+          "Report verified",
+          `Neighbours confirmed this issue.\n+${paid.xp} XP, +${paid.gems} Gems${boostLine}`,
         );
       } else {
         // Report submitted — small reward
-        await gainXP(50);
-        await earnGems(5);
-        Alert.alert(
-          "Report Submitted 📸",
-          "Pending verification. Others nearby can corroborate.\n+50 XP  •  +5 Gems",
-        );
+        const paid = await pay(50, 5);
+        const count = result.node_id ? await getNodeReportCount(result.node_id) : null;
+        const progress =
+          count != null
+            ? describeConsensus(count)
+            : "It stays pending until 3 people nearby report it.";
+        Alert.alert("Report sent", `${progress}\n+${paid.xp} XP, +${paid.gems} Gems${boostLine}`);
       }
     } else {
-      Alert.alert("Report Failed", result.message || "Could not submit report.");
+      Alert.alert("Report not sent", result.message || "Check your connection and try again.");
     }
   };
 
@@ -302,17 +543,8 @@ export default function MapScreen() {
     if (!user) return;
     const success = await reconfirmNode(nodeId, user.uid);
     if (success) {
-      Alert.alert("Confirmed!", "Node confidence reset. Thanks for verifying!");
+      Alert.alert("Thanks for checking", "You confirmed it's still there, so it stays on the map longer.");
     }
-  };
-
-  const formatTime = (seconds: number) => {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
-    return h > 0
-      ? `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`
-      : `${m}:${s.toString().padStart(2, "0")}`;
   };
 
   // --- CAMERA AUTO-FOLLOW ---
@@ -341,12 +573,14 @@ export default function MapScreen() {
           pitch: 55,
           zoom: 20,
         },
-        { duration: 1500 },
+        { duration: 1000 },
       );
 
+      // Let each camera move finish before the next one starts, so turns
+      // glide instead of being cut off halfway.
       setTimeout(() => {
         isProcessing.current = false;
-      }, 800);
+      }, 1000);
     }
   }, [currentLocation, compassHeading, isRacing]);
 
@@ -376,7 +610,7 @@ export default function MapScreen() {
           {
             justifyContent: "center",
             alignItems: "center",
-            backgroundColor: "#1A1A1A",
+            backgroundColor: KARELA.color.surface,
           },
         ]}
       >
@@ -395,15 +629,13 @@ export default function MapScreen() {
       <MapView
         ref={mapRef}
         style={styles.map}
-        provider="google"
+        // Google + ghostMapStyle on Android; Apple Maps' own dark mode on iOS
+        // (Google Maps needs extra native setup on iOS and is blank in Expo Go).
+        provider={Platform.OS === "android" ? "google" : undefined}
+        userInterfaceStyle="dark"
         //googleRenderer="LATEST"
-        onRegionChangeComplete={(region, isGesture) => {
-          // If isGesture is true, the user moved the map manually
-          if (isGesture?.isGesture) {
-            lastInteractionTime.current = Date.now();
-          }
-        }}
-        customMapStyle={ghostMapStyle}
+        onRegionChangeComplete={handleRegionChange}
+        customMapStyle={buffs.guild_map_theme ? bayanihanMapStyle : ghostMapStyle}
         showsUserLocation={false}
         showsMyLocationButton={false}
         initialRegion={{
@@ -413,13 +645,39 @@ export default function MapScreen() {
           longitudeDelta: 0.05,
         }}
       >
+        {/* --- LANDMARK TERRITORY (guilds) --- */}
+        {landmarks.map((l) => {
+          const color = l.holder.guild_id ? guildColor(l.holder.color) : KARELA.color.textMuted;
+          return (
+            <React.Fragment key={`landmark_${l.id}`}>
+              <Circle
+                center={{ latitude: l.latitude, longitude: l.longitude }}
+                radius={l.radius_m}
+                strokeColor={color}
+                strokeWidth={2}
+                fillColor={l.holder.guild_id ? `${color}22` : "rgba(147,158,143,0.08)"}
+                zIndex={50}
+              />
+              <Marker
+                coordinate={{ latitude: l.latitude, longitude: l.longitude }}
+                title={l.name}
+                description={l.holder.guild_id ? `${l.holder.name}: ${HOLDER_REASON[l.holder.reason].toLowerCase()}` : "Unclaimed. Guilds win it by running here."}
+                tracksViewChanges={false}
+                anchor={{ x: 0.5, y: 1 }}
+              >
+                <KarelaIcon name="territory" size={24} color={color} />
+              </Marker>
+            </React.Fragment>
+          );
+        })}
+
         {/* --- GHOST ENGINE LAYER --- */}
         {/* GHOST LINE (The static path of the saved run) */}
         {isGhostEnabled && activeGhostData.length > 1 && (
           <Polyline
             coordinates={activeGhostData}
             strokeColor="rgba(255, 215, 0, 0.4)"
-            strokeColors={["rgba(255, 215, 0, 0.4)"]} // Override native blue
+            strokeColors={androidStrokeColors(activeGhostData.length, "rgba(255, 215, 0, 0.4)")}
             strokeWidth={4}
             lineCap="round"
             lineJoin="round"
@@ -443,7 +701,7 @@ export default function MapScreen() {
                 width: 24,
                 height: 24,
                 borderRadius: 12,
-                backgroundColor: "#FFD700",
+                backgroundColor: KARELA.color.gold,
                 borderWidth: 3,
                 borderColor: "white",
                 elevation: 5, // Fix for Android clipping
@@ -457,11 +715,12 @@ export default function MapScreen() {
         )}
 
         {/* QUEST ROUTE (Gold Line) - FIXED TO PREVENT BLUE */}
-        {questPath.length > 1 && (
+        {/* Needs a GPS fix: the line starts at the user. */}
+        {questPath.length > 1 && currentLocation && (
           <Polyline
             coordinates={[currentLocation, ...questPath.slice(1)]}
-            strokeColor="#FFD700"
-            strokeColors={["#FFD700"]} // Force plural to override native blue
+            strokeColor={KARELA.color.gold}
+            strokeColors={androidStrokeColors(questPath.length, KARELA.color.gold)}
             strokeWidth={6}
             lineCap="round"
             lineJoin="round"
@@ -477,7 +736,11 @@ export default function MapScreen() {
           const prevPoint = path[index - 1];
 
           // We define the color here
-          const segmentColor = point.isVehicle ? KARELA.color.danger : KARELA.color.brand;
+          // Coral always means "vehicle". Otherwise the trail bought in the
+          // Shop; several colours shift along the run.
+          const segmentColor = point.isVehicle
+            ? KARELA.color.danger
+            : trailColors[Math.min(trailColors.length - 1, Math.floor((index * trailColors.length) / path.length))];
 
           return (
             <Polyline
@@ -485,7 +748,7 @@ export default function MapScreen() {
               coordinates={[prevPoint, point]}
               // FIX: We provide both singular and plural to override the native driver
               strokeColor={segmentColor}
-              strokeColors={[segmentColor, segmentColor]}
+              strokeColors={androidStrokeColors(2, segmentColor)}
               strokeWidth={8}
               lineCap="round"
               lineJoin="round"
@@ -496,75 +759,60 @@ export default function MapScreen() {
           );
         })}
 
-        {/* 2. PLACE YOUR CUSTOM DOT MARKER HERE (Inside MapView) */}
-        {currentLocation && (
-          <Marker
-            coordinate={currentLocation}
-            anchor={{ x: 0.5, y: 0.5 }}
-            flat
-            zIndex={999}
-          >
-            <View
-              style={{
-                width: 20,
-                height: 20,
-                borderRadius: 10,
-                backgroundColor: "#7CF205",
-                borderWidth: 3,
-                borderColor: "white",
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.8,
-                shadowRadius: 2,
-                elevation: 5,
-              }}
-            />
-          </Marker>
-        )}
+        {/* You: dot plus an arrow for the way you're facing */}
+        {currentLocation && <UserMarker coordinate={currentLocation} mapHeading={mapHeading} />}
 
-        {/* FLAGS (Checkpoints) */}
+        {/* FLAGS (Checkpoints)
+            Kept as simple as the report pins below, which work on both
+            platforms. A Callout tooltip on these pins crashed the app on
+            iPhone (Apple Maps, new architecture) the moment a flag was added,
+            so management happens in a plain Alert instead. Dragging stays on
+            Android; on iPhone "Move here" moves the flag to the map centre. */}
         {checkpoints.map((point, index) => {
           if ((point as any).isReached) return null;
 
           return (
             <Marker
               key={point.id}
-              draggable={!isRacing}
-              coordinate={point}
-              onDragEnd={async (e) => {
-                const dropped = e.nativeEvent.coordinate;
-                moveCheckpoint(index, dropped, currentLocation);
+              draggable={Platform.OS === "android" && !isRacing}
+              coordinate={{ latitude: point.latitude, longitude: point.longitude }}
+              // Bottom of the pin = the spot (matches the placement indicator).
+              anchor={{ x: 0.5, y: 1 }}
+              centerOffset={{ x: 0, y: -29 }}
+              onDragEnd={(e) => {
+                moveCheckpoint(index, e.nativeEvent.coordinate, currentLocation);
               }}
+              onPress={() => {
+                if (isRacing) return;
+                Alert.alert(`Checkpoint ${index + 1}`, "Move it to a new spot or delete it.", [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Move",
+                    onPress: () => {
+                      // Centre the map on this flag, then let the user drag.
+                      mapRef.current?.animateCamera(
+                        { center: { latitude: point.latitude, longitude: point.longitude } },
+                        { duration: 300 },
+                      );
+                      mapCenter.current = { latitude: point.latitude, longitude: point.longitude };
+                      setPlacing({ mode: "move", index });
+                    },
+                  },
+                  {
+                    text: "Delete flag",
+                    style: "destructive",
+                    onPress: () => deleteCheckpoint(index, currentLocation),
+                  },
+                ]);
+              }}
+              accessibilityLabel={`Checkpoint ${index + 1}`}
             >
               <View style={{ alignItems: "center" }}>
                 <View style={styles.checkpointLabel}>
                   <Text style={styles.checkpointText}>{index + 1}</Text>
                 </View>
-                <Ionicons name="flag" size={36} color="#FFD700" />
+                <Ionicons name="flag" size={36} color={KARELA.color.gold} />
               </View>
-
-              <Callout
-                tooltip
-                onPress={() => {
-                  Alert.alert(
-                    "Manage Checkpoint",
-                    "What would you like to do?",
-                    [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Delete Flag",
-                        onPress: () => deleteCheckpoint(index, currentLocation),
-                        style: "destructive",
-                      },
-                    ],
-                  );
-                }}
-              >
-                <View style={styles.calloutBubble}>
-                  <Text style={styles.calloutText}>Tap to Delete</Text>
-                  <Ionicons name="trash-outline" size={20} color="white" />
-                </View>
-              </Callout>
             </Marker>
           );
         })}
@@ -578,26 +826,49 @@ export default function MapScreen() {
             zIndex={400}
             onPress={() => setSelectedNode(node)}
           >
-            <View style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
-              backgroundColor: node.status === "verified" ? "#FF6B35" : node.status === "aging" ? "#FFB347" : "#888",
-              borderWidth: 2,
-              borderColor: "#fff",
-              justifyContent: "center",
-              alignItems: "center",
-            }}>
-              <Ionicons
-                name={
-                  node.category === "trash" ? "trash" :
-                  node.category === "flooding" ? "water" :
-                  node.category === "damaged_infrastructure" ? "construct" :
-                  node.category === "unsafe_area" ? "alert-circle" : "warning"
-                }
-                size={14}
-                color="#fff"
-              />
+            {/* Status is shown by the badge shape as well as the colour (check = verified,
+                clock = aging, dots = pending), so it doesn't depend on telling colours apart. */}
+            <View style={{ width: 38, height: 38, justifyContent: "center", alignItems: "center" }}>
+              <View style={{
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                backgroundColor: node.status === "verified" ? KARELA.color.brand : node.status === "aging" ? KARELA.color.civic : KARELA.color.textMuted,
+                borderWidth: 2,
+                borderColor: KARELA.color.textPrimary,
+                justifyContent: "center",
+                alignItems: "center",
+              }}>
+                <Ionicons
+                  name={
+                    node.category === "trash" ? "trash" :
+                    node.category === "flooding" ? "water" :
+                    node.category === "damaged_infrastructure" ? "construct" :
+                    node.category === "unsafe_area" ? "alert-circle" : "warning"
+                  }
+                  size={14}
+                  color={KARELA.color.onBright}
+                />
+              </View>
+              <View style={{
+                position: "absolute",
+                top: 0,
+                right: 0,
+                width: 16,
+                height: 16,
+                borderRadius: 8,
+                backgroundColor: KARELA.color.bg,
+                borderWidth: 1,
+                borderColor: KARELA.color.textPrimary,
+                justifyContent: "center",
+                alignItems: "center",
+              }}>
+                <Ionicons
+                  name={node.status === "verified" ? "checkmark" : node.status === "aging" ? "time" : "ellipsis-horizontal"}
+                  size={10}
+                  color={KARELA.color.textPrimary}
+                />
+              </View>
             </View>
           </Marker>
         ))}
@@ -605,99 +876,71 @@ export default function MapScreen() {
 
       {/* HUD */}
       {isRacing && (
-        <View style={styles.hudOverlay}>
-          <View style={styles.hudStat}>
-            <Text style={styles.hudLabel}>TIME</Text>
-            <Text style={styles.hudValue}>{formatTime(elapsedTime)}</Text>
-          </View>
-          <View style={styles.hudDivider} />
-          <View style={styles.hudStat}>
-            <Text style={styles.hudLabel}>KM/H</Text>
-            <Text
-              style={[
-                styles.hudValue,
-                (currentSpeed ?? 0) > 35 && { color: "#FF3B30" },
-              ]}
-            >
-              {currentSpeed ?? 0}
-            </Text>
-          </View>
-          <View style={styles.hudDivider} />
-          <View style={styles.hudStat}>
-            <Text style={styles.hudLabel}>METERS</Text>
-            <Text style={styles.hudValue}>{Math.floor(physicalMeters)}</Text>
-          </View>
-          <View style={styles.hudDivider} />
-          <View style={styles.hudStat}>
-            <Text style={styles.hudLabel}>GOAL</Text>
-            <Text style={styles.hudValue}>
-              {checkpoints.filter((f) => (f as any).isReached).length}/
-              {checkpoints.length}
-            </Text>
-          </View>
-        </View>
+        <RunHUD
+          meters={physicalMeters}
+          seconds={elapsedTime}
+          avgPaceS={avgPaceS}
+          speedKmh={currentSpeed ?? 0}
+          gps={gpsQuality(gpsAccuracy, !!currentLocation)}
+          paused={isPaused}
+          inVehicle={inVehicle}
+          flags={
+            checkpoints.length > 0
+              ? { reached: checkpoints.filter((f) => (f as any).isReached).length, total: checkpoints.length }
+              : undefined
+          }
+        />
       )}
 
-      {/* TOOLS (Only visible when NOT racing) */}
-      {!isRacing && (
+      {/* TOOLS (Only visible when NOT racing, and not while placing a flag) */}
+      {!isRacing && !placing && (
         <>
-          <TouchableOpacity
-            style={styles.backButton}
+          <IconButton
+            icon="chevron-back"
+            label="Back"
             onPress={() => router.back()}
-          >
-            <Ionicons name="chevron-back" size={28} color="white" />
-          </TouchableOpacity>
+            style={styles.backButton}
+          />
 
-          <TouchableOpacity
-            style={[styles.rightButtonBase, styles.compassButton]}
+          <IconButton
+            icon="compass-outline"
+            label="Point the map north"
             onPress={() => changeCameraHeading("N", currentLocation)}
-          >
-            <Ionicons name="compass" size={24} color={KARELA.color.gold} />
-          </TouchableOpacity>
+            style={[styles.rightButtonBase, styles.compassButton]}
+          />
 
-          <TouchableOpacity
-            style={[
-              styles.rightButtonBase,
-              styles.ghostButton,
-              {
-                backgroundColor: isGhostEnabled
-                  ? KARELA.color.brand
-                  : "rgba(0,0,0,0.85)",
-              },
-            ]}
+          <IconButton
+            icon="flash"
+            label={isGhostEnabled ? "Hide your ghost" : "Race your ghost"}
+            tone={isGhostEnabled ? "brand" : "surface"}
             onPress={toggleGhost}
-          >
-            <Ionicons
-              name="flash"
-              size={24}
-              color={isGhostEnabled ? "black" : KARELA.color.gold}
-            />
-          </TouchableOpacity>
+            style={[styles.rightButtonBase, styles.ghostButton]}
+            accessibilityState={{ selected: isGhostEnabled }}
+          />
 
-          <TouchableOpacity
-            style={[styles.rightButtonBase, styles.flagSpawner]}
-            onPress={handleSpawnFlag}
-          >
+          <View style={[styles.rightButtonBase, styles.flagSpawner]}>
+            <IconButton icon="flag-outline" label="Add a checkpoint" onPress={handleSpawnFlag} />
             {checkpoints.length > 0 && (
-              <View style={styles.flagCountBadge}>
-                <Text
-                  style={{ color: KARELA.color.textPrimary, fontSize: KARELA.size.caption, fontFamily: KARELA.font.bold }}
-                >
-                  {checkpoints.length}
-                </Text>
+              <View style={styles.flagCountBadge} pointerEvents="none">
+                <Text style={styles.flagCountText}>{checkpoints.length}</Text>
               </View>
             )}
-            <Ionicons name="flag" size={24} color={KARELA.color.gold} />
-          </TouchableOpacity>
+          </View>
         </>      )}
 
       {/* CIVIC HUD — Resonance indicator + Report FAB + Report sheet */}
+      {!placing && (
       <CivicHUD
         isRacing={isRacing}
         resonance={resonance}
-        nearbyCount={nearbyNodes.length}
+        // Reports nearby that need someone: pending ones need more reports,
+        // aging ones need a "still there?" check.
+        needsCheckCount={
+          nearbyNodes.filter((n) => n.status === "pending" || n.status === "aging").length
+        }
         onSubmitReport={handleCivicReport}
       />
+      )}
 
       {/* NODE DETAIL MODAL */}
       <NodeDetailModal
@@ -707,17 +950,53 @@ export default function MapScreen() {
         onReconfirm={handleReconfirm}
       />
 
-      {/* ACTION BUTTON */}
-      <View style={styles.buttonContainer}>
-        <TouchableOpacity
-          style={[
-            styles.actionButton,
-            { backgroundColor: isRacing ? KARELA.color.danger : KARELA.color.brand },
-          ]}
-          onPress={() => (isRacing ? handleStopRace() : handleStartRace())}
-        >
-          <Text style={styles.buttonText}>{isRacing ? "STOP" : "START"}</Text>
-        </TouchableOpacity>
+      {/* PLACEMENT INDICATOR: the flag's pole tip marks the exact spot */}
+      {placing && (
+        <View style={styles.placeOverlay} pointerEvents="none">
+          <View style={styles.placePin}>
+            <Ionicons name="flag" size={40} color={KARELA.color.gold} />
+          </View>
+          <View style={styles.placeDot} />
+        </View>
+      )}
+
+      {/* ACTION BUTTON (box-none: drags on either side reach the map) */}
+      <View style={styles.buttonContainer} pointerEvents="box-none">
+        {placing ? (
+          <View style={styles.placeBar}>
+            <Text style={styles.placeTitle}>
+              {placing.mode === "add" ? "Place a checkpoint" : `Move checkpoint ${placing.index + 1}`}
+            </Text>
+            <Text style={styles.placeHint}>Drag the map to put the flag where you want it.</Text>
+            <View style={styles.placeActions}>
+              <Button label="Cancel" variant="secondary" size="sm" onPress={() => setPlacing(null)} style={{ flex: 1 }} block />
+              <Button
+                label={placing.mode === "add" ? "Place flag here" : "Move flag here"}
+                icon="flag"
+                size="sm"
+                onPress={confirmPlacement}
+                style={{ flex: 1.4 }}
+                block
+              />
+            </View>
+          </View>
+        ) : (
+          isRacing ? (
+            <View style={styles.runControls}>
+              <Button
+                label={isPaused ? "Resume" : "Pause"}
+                variant={isPaused ? "primary" : "secondary"}
+                icon={isPaused ? "play" : "pause"}
+                onPress={togglePause}
+                style={{ flex: 1 }}
+                block
+              />
+              <Button label="End" variant="danger" icon="stop" onPress={handleStopRace} style={{ flex: 1 }} block />
+            </View>
+          ) : (
+            <Button label="Start" icon="play" onPress={handleStartRace} style={[styles.actionButton, KARELA.glow.brand]} />
+          )
+        )}
       </View>
     </View>
   );

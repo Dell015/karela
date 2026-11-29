@@ -1,3 +1,4 @@
+import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { KARELA } from "@/styles/designSystem";
 import { supabase } from "@/services/database/supabase/config";
 import { getStreakTier } from "@/services/streakMultiplier";
@@ -94,14 +95,14 @@ export const RunHistory = ({ userId, streak, gems }: RunHistoryProps) => {
       {/* STREAK & GEMS BAR */}
       <View style={styles.metricsBar}>
         <View style={styles.metricPill}>
-          <Ionicons name="flame" size={14} color={KARELA.color.gold} />
+          <KarelaIcon name="streak" size={15} color={KARELA.color.gold} />
           <Text style={styles.metricValue}>{streak}d</Text>
           <Text style={styles.metricLabel}>
             {tier.multiplier}x
           </Text>
         </View>
         <View style={styles.metricPill}>
-          <Ionicons name="diamond" size={14} color={KARELA.color.brand} />
+          <KarelaIcon name="gem" size={15} color={KARELA.vibrant.sky} />
           <Text style={styles.metricValue}>{gems}</Text>
           <Text style={styles.metricLabel}>gems</Text>
         </View>
@@ -118,6 +119,9 @@ export const RunHistory = ({ userId, streak, gems }: RunHistoryProps) => {
           style={styles.collapseHeader}
           onPress={() => setExpanded(!expanded)}
           activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel={`Run history, ${runs.length} ${runs.length === 1 ? "run" : "runs"}`}
+          accessibilityState={{ expanded }}
         >
           <Text style={styles.sectionTitle}>Run History</Text>
           <View style={styles.collapseRight}>
@@ -141,7 +145,12 @@ export const RunHistory = ({ userId, streak, gems }: RunHistoryProps) => {
           </View>
         ) : (
           runs.map((run, index) => (
-            <View key={run.id} style={styles.runCard}>
+            <View
+              key={run.id}
+              style={styles.runCard}
+              accessible
+              accessibilityLabel={`${formatDate(run.completed_at)}. ${(run.distance_meters / 1000).toFixed(2)} kilometres in ${formatTime(run.duration_seconds)}. Pace ${formatPace(run.distance_meters, run.duration_seconds)}. ${Math.round(run.calories)} calories. ${run.xp_earned} XP.`}
+            >
               <View style={styles.runHeader}>
                 <Text style={styles.runDate}>{formatDate(run.completed_at)}</Text>
                 <View style={styles.xpBadge}>
@@ -260,7 +269,7 @@ const styles = StyleSheet.create({
   runStats: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#111",
+    backgroundColor: KARELA.color.surface,
     borderRadius: KARELA.radius.md,
     paddingVertical: KARELA.space.lg,
     paddingHorizontal: KARELA.space.lg,

@@ -1,3 +1,4 @@
+import { KARELA } from "@/styles/designSystem";
 import {
   Environment,
   OrbitControls,
@@ -43,11 +44,11 @@ function Model({ url }: { url: string }) {
 }
 
 export default function DatiViewer() {
-  const [assets] = useAssets([require("../../assets/miku_chibi.glb")]);
+  const [assets] = useAssets([require("../../assets/3d/miku_chibi.glb")]);
 
   return (
     <View style={styles.container}>
-      <Suspense fallback={<ActivityIndicator size="large" color="#7CF205" />}>
+      <Suspense fallback={<ActivityIndicator size="large" color={KARELA.color.brand} />}>
         {assets ? (
           <Canvas
             camera={{ position: [0, 1.5, 8], fov: 40 }}

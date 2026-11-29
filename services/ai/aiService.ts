@@ -1,4 +1,5 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { ANI_RULES } from "./aniPersona";
 
 /**
  * Single source of truth for the Gemini model.
@@ -14,7 +15,7 @@ export const GEMINI_MODEL = "gemini-2.5-flash";
 
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
 if (!API_KEY) {
-  console.warn("⚠️ EXPO_PUBLIC_GEMINI_API_KEY is not set. Ani coaching will use fallback responses.");
+  console.warn("EXPO_PUBLIC_GEMINI_API_KEY is not set. Ani coaching will use fallback responses.");
 }
 const genAI = new GoogleGenerativeAI(API_KEY || "");
 
@@ -28,14 +29,14 @@ export const summarizeRunForAI = async (runData: any) => {
       },
     });
 
-    const prompt = `Karela run summary: ${runData.distance}m, ${runData.avgSpeed?.toFixed(1)}km/h. Give a 2-sentence coaching summary. Note any pace decay.`;
+    const prompt = `${ANI_RULES} Run summary: ${runData.distance}m, ${runData.avgSpeed?.toFixed(1)}km/h. Give a 2-sentence coaching summary. Note any pace decay.`;
 
     const result = await model.generateContent(prompt);
     const response = await result.response;
     return response.text();
   } catch (error) {
     console.error("Gemini Agent Error:", error);
-    return "Stamina scan complete. Data synchronized to core.";
+    return "Run saved. Ani couldn't write a recap this time.";
   }
 };
 
@@ -53,7 +54,9 @@ export const generateAniQuest = async (userProfile: any, runHistory: any[] = [])
     const hasHistory = runHistory.length > 0;
 
     // OPTIMIZED: Minimal prompt — saves ~40% tokens vs the old version
-    const prompt = `Generate 1 running quest as JSON. Athlete: level ${stats.level}, ${stats.weight}kg, ${stats.age}y/o. Notes: "${stats.ai_notes || "none"}". ${hasHistory ? `Recent avg: ${Math.round(runHistory.reduce((a: any, r: any) => a + (r.distance || 2000), 0) / runHistory.length)}m.` : "New user."} Return: {"title":"string","description":"string (max 12 words)","goalDistance":number_meters,"goalSpeed":number_kmh,"rewardXP":number}`;
+    // ANI_RULES matters here too: ai_notes can mention injuries, which must
+    // lead to a light, low-impact quest, never a weight-loss target.
+    const prompt = `${ANI_RULES} Generate 1 running quest as JSON. Athlete: level ${stats.level}, ${stats.weight}kg, ${stats.age}y/o. Notes: "${stats.ai_notes || "none"}". ${hasHistory ? `Recent avg: ${Math.round(runHistory.reduce((a: any, r: any) => a + (r.distance || 2000), 0) / runHistory.length)}m.` : "New user."} Return: {"title":"string","description":"string (max 12 words)","goalDistance":number_meters,"goalSpeed":number_kmh,"rewardXP":number}`;
 
     const result = await model.generateContent(prompt);
     const text = result.response.text();
@@ -64,8 +67,8 @@ export const generateAniQuest = async (userProfile: any, runHistory: any[] = [])
     console.error("Ani Quest Gen Error:", error);
     return {
       id: `fail_${Date.now()}`,
-      title: "Baseline Calibration",
-      description: "AI Link unstable. Complete a standard patrol.",
+      title: "Steady 2 km",
+      description: "A steady 2 km at your own pace.",
       goalDistance: 2000,
       goalSpeed: 6.5,
       rewardXP: 50

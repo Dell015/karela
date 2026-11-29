@@ -1,12 +1,18 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { AppState } from "react-native";
 import { supabase } from "../services/database/supabase/config";
 import {
+    EDITABLE_STATS,
     getProfile,
     incrementStats,
     setStats,
     subscribeToProfile,
 } from "../services/database/supabase/profiles";
 import { applyStreakMultiplier } from "../services/streakMultiplier";
+import { clearBuffs, getBuffs, refreshBuffs } from "../services/buffs";
+import { getEffectiveStreak, settleStreak } from "../services/streakService";
+import { flushTerritoryQueue, getTerritories } from "../services/territory";
+import { syncRunOutbox, type SyncResult } from "../services/runOutbox";
 
 // 1. STYLED INTERFACE (unchanged — keeps the rest of the app compatible)
 export interface UserProfile {
@@ -39,6 +45,8 @@ export interface UserProfile {
     last_daily_reset?: string;
     last_weekly_reset?: string;
     last_monthly_reset?: string;
+    /** "YYYY-MM-DD", latest Freeze/Repair/Shield day (server, migration 10). */
+    streak_protected_through?: string;
   };
   settings: {
     units: "metric" | "imperial";
@@ -59,11 +67,14 @@ interface AuthContextType {
   profile: UserProfile | null;
   loading: boolean;
   reloadProfile: () => Promise<void>;
+  /** True when the last profile load failed (offline, server down). AuthGate shows a retry screen while there is no profile. */
+  profileFailed: boolean;
   logout: () => Promise<void>;
   gainXP: (amount: number) => Promise<void>;
   syncProgression: () => Promise<void>;
   earnGems: (amount: number) => Promise<void>;
-  useStreakFreeze: () => Promise<boolean>;
+  /** Sends runs saved on this phone (services/runOutbox.ts). */
+  syncRuns: () => Promise<SyncResult>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -71,11 +82,12 @@ const AuthContext = createContext<AuthContextType>({
   profile: null,
   loading: true,
   reloadProfile: async () => {},
+  profileFailed: false,
   logout: async () => {},
   gainXP: async () => {},
   syncProgression: async () => {},
   earnGems: async () => {},
-  useStreakFreeze: async () => false,
+  syncRuns: async () => ({ synced: 0, pending: 0 }),
 });
 
 const DEFAULT_STATS = {
@@ -118,13 +130,31 @@ const mapRowToProfile = (row: any): UserProfile => ({
 
 // If accumulated XP has crossed the 1000 threshold, roll it into levels
 // and persist the correction. Returns true if a correction was applied.
+//
+// MUTEX: A module-level Set tracks which UIDs are currently being normalized.
+// Concurrent calls (e.g. gainXP + realtime subscription firing at the same time)
+// would both see xp >= 1000, both compute the same negative delta, and both apply
+// it — driving XP deep into negative territory. The mutex makes the second call
+// a no-op while the first is in flight.
+const normalizingUIDs = new Set<string>();
+
 const normalizeXP = async (uid: string, stats: any): Promise<boolean> => {
   const XP_THRESHOLD = 1000;
   const xp = Number(stats?.xp || 0);
   if (xp < XP_THRESHOLD) return false;
 
-  const levelUps = Math.floor(xp / XP_THRESHOLD);
+  // Skip if normalization is already running for this user
+  if (normalizingUIDs.has(uid)) return false;
+  normalizingUIDs.add(uid);
+
   try {
+    // Re-read from DB right before writing so we always act on the latest value,
+    // not a potentially stale snapshot passed in via `stats`.
+    const fresh = await getProfile(uid);
+    const freshXP = Number(fresh?.stats?.xp || 0);
+    if (freshXP < XP_THRESHOLD) return false;
+
+    const levelUps = Math.floor(freshXP / XP_THRESHOLD);
     // Atomic deltas rather than an absolute write: a concurrent XP award
     // (e.g. QuestEngine.claimQuest) would otherwise be silently overwritten.
     await incrementStats(uid, {
@@ -133,6 +163,8 @@ const normalizeXP = async (uid: string, stats: any): Promise<boolean> => {
     });
   } catch (e) {
     console.warn("XP normalization failed (non-fatal):", e);
+  } finally {
+    normalizingUIDs.delete(uid);
   }
   return true;
 };
@@ -141,22 +173,27 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileFailed, setProfileFailed] = useState(false);
 
   const gainXP = async (amount: number) => {
     if (!user || !profile) return;
 
-    // Apply streak multiplier to the raw XP amount
-    const streak = Number(profile.stats?.streak || 0);
-    const boostedAmount = amount > 0 ? applyStreakMultiplier(amount, streak) : 0;
+    // Apply streak multiplier to the raw XP amount. Effective streak: a
+    // streak lost by missing a day must not keep boosting XP.
+    const streak = getEffectiveStreak(profile.stats);
+    // Guild Pioneer badge: +2% XP (services/buffs.ts).
+    const { xp_multiplier } = await getBuffs();
+    const boostedAmount =
+      amount > 0 ? Math.round(applyStreakMultiplier(amount, streak) * xp_multiplier) : 0;
 
     try {
       // Atomic add so a stale client value can never overwrite server state.
       if (boostedAmount > 0) {
         await incrementStats(user.uid, { xp: boostedAmount });
       }
-      // Re-read from the server, then carry XP into levels.
-      const fresh = await getProfile(user.uid);
-      await normalizeXP(user.uid, fresh?.stats);
+      // normalizeXP re-reads from DB internally and is mutex-protected
+      // against concurrent calls from the realtime subscription.
+      await normalizeXP(user.uid, { xp: boostedAmount });
       await reloadProfile();
     } catch (error) {
       console.error("XP Update Failed:", error);
@@ -170,8 +207,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const syncProgression = async () => {
     if (!user) return;
     try {
-      const fresh = await getProfile(user.uid);
-      await normalizeXP(user.uid, fresh?.stats);
+      // Pass xp=1000 so normalizeXP passes the threshold guard and re-reads
+      // the real value from DB internally. The mutex prevents any race.
+      await normalizeXP(user.uid, { xp: 1000 });
       await reloadProfile();
     } catch (error) {
       console.error("Progression Sync Failed:", error);
@@ -181,30 +219,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const earnGems = async (amount: number) => {
     if (!user || !profile || amount <= 0) return;
     try {
-      await incrementStats(user.uid, { gems: amount });
+      // Guild Century Walkers badge: +5% Gems (services/buffs.ts).
+      const { gem_multiplier } = await getBuffs();
+      await incrementStats(user.uid, { gems: Math.round(amount * gem_multiplier) });
       await reloadProfile();
     } catch (error) {
       console.error("Gem Update Failed:", error);
-    }
-  };
-
-  const useStreakFreeze = async (): Promise<boolean> => {
-    if (!user || !profile) return false;
-    const currentGems = Number(profile.stats?.gems || 0);
-    const FREEZE_COST = 80;
-
-    if (currentGems < FREEZE_COST) return false;
-
-    try {
-      await incrementStats(user.uid, {
-        gems: -FREEZE_COST,
-        streak_freeze_count: 1,
-      });
-      await reloadProfile();
-      return true;
-    } catch (error) {
-      console.error("Streak Freeze Failed:", error);
-      return false;
     }
   };
 
@@ -214,8 +234,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       const mapped = mapRowToProfile(row);
 
       // Patch any missing stat fields (older rows / partial signup data)
+      // Only keys the app may set: earned stats (XP, Gems...) are the
+      // server's, and mapRowToProfile already fills them in for display.
       const missingKeys = Object.keys(DEFAULT_STATS).filter(
-        (k) => (row.stats || {})[k] === undefined,
+        (k) =>
+          (EDITABLE_STATS as readonly string[]).includes(k) && (row.stats || {})[k] === undefined,
       );
       if (missingKeys.length > 0) {
         const patch: Record<string, any> = {};
@@ -230,16 +253,25 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       setProfile(mapped);
+      setProfileFailed(false);
 
-      // Auto-level if XP crossed the threshold (realtime will deliver the corrected row)
-      await normalizeXP(uid, mapped.stats);
+      // Missing stat fields patched above; normalization is handled by the
+      // realtime subscription callback to avoid double-firing on load.
     } catch (error) {
       console.error("Profile load failed:", error);
+      setProfileFailed(true);
     }
   };
 
   const reloadProfile = async () => {
     if (user) await loadProfile(user.uid);
+  };
+
+  const syncRuns = async (): Promise<SyncResult> => {
+    if (!user) return { synced: 0, pending: 0 };
+    const result = await syncRunOutbox(user.uid);
+    if (result.synced > 0) await loadProfile(user.uid);
+    return result;
   };
 
   const logout = async () => {
@@ -278,6 +310,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // Superseded by a newer session event, or unmounted — do not subscribe.
         if (disposed || seq !== sessionSeq) return;
 
+        // Once per sign-in: let the server use Streak Freezes for missed days,
+        // load Shop and guild buffs, and send territory saved while offline.
+        // None of it blocks the app; each keeps working offline.
+        void (async () => {
+          if (await settleStreak()) await loadProfile(su.id);
+          const buffs = await refreshBuffs();
+          if (buffs.guild_id) await getTerritories().catch(() => {});
+          // Runs finished offline, then the territory they queued.
+          if ((await syncRunOutbox(su.id)).synced > 0) await loadProfile(su.id);
+          await flushTerritoryQueue();
+        })();
+
         // Realtime profile subscription (replaces Firestore onSnapshot)
         if (unsubscribeProfile) unsubscribeProfile();
         unsubscribeProfile = subscribeToProfile(su.id, (row) => {
@@ -293,6 +337,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         }
         setUser(null);
         setProfile(null);
+        clearBuffs();
       }
       if (!disposed) setLoading(false);
     };
@@ -317,9 +362,23 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
+  // Back in the app (maybe back online): send runs still waiting.
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") return;
+      void syncRunOutbox(uid).then(async (r) => {
+        if (r.synced > 0) await loadProfile(uid);
+        await flushTerritoryQueue();
+      });
+    });
+    return () => sub.remove();
+  }, [uid]);
+
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, reloadProfile, logout, gainXP, syncProgression, earnGems, useStreakFreeze }}
+      value={{ user, profile, loading, reloadProfile, profileFailed, logout, gainXP, syncProgression, earnGems, syncRuns }}
     >
       {children}
     </AuthContext.Provider>

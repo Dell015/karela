@@ -35,43 +35,6 @@ export const styles = StyleSheet.create({
     width: width,
     height: height,
   },
-  // --- HUD Overlay (Racing Stats) ---
-  hudOverlay: {
-    position: "absolute",
-    top: 50,
-    left: 10,
-    right: 10,
-    flexDirection: "row",
-    backgroundColor: "rgba(0, 0, 0, 0.9)",
-    borderRadius: KARELA.radius.sm,
-    paddingVertical: KARELA.space.md,
-    paddingHorizontal: 5,
-    borderWidth: 1.5,
-    borderColor: KARELA.color.brand,
-    justifyContent: "space-around",
-    alignItems: "center",
-    zIndex: 1000,
-  },
-  hudStat: {
-    alignItems: "center",
-    flex: 1,
-  },
-  hudLabel: {
-    color: KARELA.color.textMuted,
-    fontSize: 8,
-    fontFamily: KARELA.font.bold,
-    marginBottom: 2,
-  },
-  hudValue: {
-    color: KARELA.color.textPrimary,
-    fontSize: KARELA.size.body,
-    fontFamily: KARELA.font.black,
-  },
-  hudDivider: {
-    width: 1,
-    height: "60%",
-    backgroundColor: KARELA.color.surfaceSoft,
-  },
   // --- Markers & Ghost ---
   markerWrapper: {
     width: 44,
@@ -144,44 +107,42 @@ export const styles = StyleSheet.create({
     textAlign: "center",
   },
   // --- Control Buttons ---
+  // Positions only; the look comes from <IconButton> (components/ui/Button.tsx).
   rightButtonBase: {
     position: "absolute",
     right: KARELA.space.xl,
-    backgroundColor: "rgba(0, 0, 0, 0.85)",
-    padding: KARELA.space.md,
-    borderRadius: KARELA.radius.xl,
-    borderWidth: 1.5,
-    borderColor: KARELA.color.gold,
     zIndex: 100,
   },
   compassButton: { top: 50 },
-  ghostButton: { top: 110 },
-  flagSpawner: { top: 170 },
+  ghostButton: { top: 108 },
+  flagSpawner: { top: 166 },
 
   backButton: {
     position: "absolute",
     top: 50,
     left: KARELA.space.xl,
-    backgroundColor: KARELA.color.brand,
-    width: 45,
-    height: 45,
-    borderRadius: 22.5,
-    justifyContent: "center",
-    alignItems: "center",
     zIndex: 100,
   },
   flagCountBadge: {
     position: "absolute",
-    top: -8,
-    left: -8,
-    backgroundColor: KARELA.color.danger,
-    borderRadius: 10,
-    width: 20,
-    height: 20,
+    top: -6,
+    left: -6,
+    backgroundColor: KARELA.color.civic,
+    borderRadius: 11,
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 5,
     justifyContent: "center",
     alignItems: "center",
-    borderWidth: 1.5,
-    borderColor: KARELA.color.textPrimary,
+    borderWidth: 2,
+    borderColor: KARELA.color.bg,
+  },
+  flagCountText: {
+    color: KARELA.color.onBright,
+    fontSize: KARELA.size.caption,
+    lineHeight: 14,
+    fontFamily: KARELA.font.black,
+    includeFontPadding: false,
   },
   // --- Trash System ---
   trashBinContainer: {
@@ -211,6 +172,48 @@ export const styles = StyleSheet.create({
     marginTop: 5,
     textAlign: "center",
   },
+  // --- Flag placement mode ---
+  placeOverlay: { ...StyleSheet.absoluteFill, zIndex: 150 }, // absoluteFillObject no longer exists in RN 0.86
+  // The dot is the exact spot (screen centre); the flag stands on it.
+  placeDot: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: 14,
+    height: 14,
+    marginLeft: -7,
+    marginTop: -7,
+    borderRadius: 7,
+    backgroundColor: KARELA.color.gold,
+    borderWidth: 3,
+    borderColor: KARELA.color.bg,
+  },
+  placePin: {
+    position: "absolute",
+    bottom: "50%",
+    left: "50%",
+    marginLeft: -9, // the flag glyph's pole sits near its left edge
+    marginBottom: 2,
+  },
+  placeBar: {
+    width: "92%",
+    alignSelf: "center",
+    padding: KARELA.space.lg,
+    borderRadius: KARELA.radius.lg,
+    backgroundColor: "rgba(17,24,19,0.96)", // surface at 96%
+    borderWidth: 1,
+    borderColor: KARELA.color.line,
+    ...KARELA.glow.soft,
+  },
+  placeTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
+  placeHint: {
+    color: KARELA.color.textSecondary,
+    fontSize: KARELA.size.label,
+    fontFamily: KARELA.font.regular,
+    marginTop: 2,
+    marginBottom: KARELA.space.md,
+  },
+  placeActions: { flexDirection: "row", gap: KARELA.space.sm },
   // --- Start/Stop Button ---
   buttonContainer: {
     position: "absolute",
@@ -219,15 +222,15 @@ export const styles = StyleSheet.create({
     alignItems: "center",
   },
   actionButton: {
-    paddingVertical: 18,
-    paddingHorizontal: 60,
-    borderRadius: 35,
-    elevation: 8,
+    alignSelf: "center",
+    minWidth: 200,
+    borderRadius: KARELA.radius.pill,
   },
-  buttonText: {
-    color: KARELA.color.textPrimary,
-    fontSize: KARELA.space.xl,
-    fontFamily: KARELA.font.bold,
-    letterSpacing: 2,
+  // During a run: Pause and End side by side, thumb-sized.
+  runControls: {
+    flexDirection: "row",
+    gap: KARELA.space.md,
+    width: "100%",
+    paddingHorizontal: KARELA.space.xl,
   },
 });

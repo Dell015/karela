@@ -2,30 +2,40 @@ import { KARELA } from "@/styles/designSystem";
 import { signOutUser } from "@/services/database/supabase/auth";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { Drawer } from "expo-router/drawer";
+// As of SDK 56 expo-router is no longer compatible with @react-navigation/drawer
+// and hard-fails the bundle if it is imported. expo-router/drawer re-exports the
+// same components from its vendored copy of react-navigation.
 import {
+    Drawer,
     DrawerContentScrollView,
     DrawerItem,
     DrawerItemList,
-} from "@react-navigation/drawer";
+} from "expo-router/drawer";
+import { DynamicDock } from "@/components/DynamicDock";
+import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import React from "react";
 import { Alert, StyleSheet, View } from "react-native";
+
+// Screens that show the bottom dock. Drawn here, once, around the screen
+// (not inside it), so it is identical everywhere and stays still while the
+// screen content fades in.
+const DOCK_SCREENS = new Set(["dashboard", "quests", "guilds", "shop"]);
 
 function CustomDrawerContent(props: any) {
   const router = useRouter();
 
   const handleLogout = () => {
-    Alert.alert("Logout", "Are you sure you want to log out?", [
+    Alert.alert("Log out?", "You can log back in any time.", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Logout",
+        text: "Log out",
         style: "destructive",
         onPress: async () => {
           try {
             await signOutUser();
             router.replace("/auth/login");
           } catch {
-            Alert.alert("Error", "Failed to log out.");
+            Alert.alert("Couldn't log out", "Check your connection and try again.");
           }
         },
       },
@@ -39,7 +49,7 @@ function CustomDrawerContent(props: any) {
       </View>
       <View style={styles.logoutContainer}>
         <DrawerItem
-          label="Logout"
+          label="Log out"
           labelStyle={{ color: KARELA.color.danger, fontFamily: KARELA.font.bold }}
           icon={({ size }) => (
             <Ionicons name="log-out-outline" size={size} color={KARELA.color.danger} />
@@ -54,6 +64,12 @@ function CustomDrawerContent(props: any) {
 export default function DrawerLayout() {
   return (
     <Drawer
+      screenLayout={({ children, route }) => (
+        <View style={{ flex: 1 }}>
+          {children}
+          {DOCK_SCREENS.has(route.name) && <DynamicDock />}
+        </View>
+      )}
       key="main-drawer-v1"
       drawerContent={(props) => <CustomDrawerContent {...props} />}
       screenOptions={{
@@ -86,7 +102,7 @@ export default function DrawerLayout() {
       <Drawer.Screen
         name="maps"
         options={{
-          drawerLabel: "Ghost Race",
+          drawerLabel: "Run",
           drawerIcon: ({ color }) => (
             <Ionicons name="map-outline" size={22} color={color} />
           ),
@@ -96,15 +112,27 @@ export default function DrawerLayout() {
         name="quests"
         options={{
           drawerLabel: "Quests",
-          drawerIcon: ({ color }) => (
-            <Ionicons name="trophy-outline" size={22} color={color} />
-          ),
+          drawerIcon: ({ color }) => <KarelaIcon name="medal" size={22} color={color} />,
+        }}
+      />
+      <Drawer.Screen
+        name="guilds"
+        options={{
+          drawerLabel: "Squad and guild",
+          drawerIcon: ({ color }) => <KarelaIcon name="squad" size={22} color={color} />,
+        }}
+      />
+      <Drawer.Screen
+        name="shop"
+        options={{
+          drawerLabel: "Shop",
+          drawerIcon: ({ color }) => <KarelaIcon name="gem" size={22} color={color} />,
         }}
       />
       <Drawer.Screen
         name="ai_coach"
         options={{
-          drawerLabel: "AI Coach",
+          drawerLabel: "Ani",
           drawerIcon: ({ color }) => (
             <Ionicons
               name="chatbubble-ellipses-outline"
@@ -137,10 +165,6 @@ export default function DrawerLayout() {
       {/* Hidden Routes */}
       <Drawer.Screen
         name="profile"
-        options={{ drawerItemStyle: { display: "none" } }}
-      />
-      <Drawer.Screen
-        name="performanceGraph"
         options={{ drawerItemStyle: { display: "none" } }}
       />
     </Drawer>

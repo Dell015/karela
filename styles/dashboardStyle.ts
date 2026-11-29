@@ -4,10 +4,12 @@ import { KARELA } from "./designSystem";
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 export const dashboard_ui = StyleSheet.create({
+  characterLocked: { gap: KARELA.space.sm, borderStyle: "dashed", borderWidth: 1, borderColor: KARELA.color.line },
+  characterLockedText: { color: KARELA.color.textMuted, fontFamily: KARELA.font.medium, fontSize: KARELA.size.label, textAlign: "center" },
   dashboard: {
     flex: 1,
     paddingHorizontal: KARELA.space.xl,
-    backgroundColor: KARELA.color.bg,
+    backgroundColor: "transparent", // the <Screen> glow shows through
     zIndex: 10,
   },
   ProfileHeader: {
@@ -60,13 +62,6 @@ export const dashboard_ui = StyleSheet.create({
     padding: 15,
     flex: 1,
     justifyContent: "center",
-  },
-  LevelLabel: {
-    color: KARELA.color.textPrimary,
-    fontSize: KARELA.size.caption,
-    fontFamily: KARELA.font.medium,
-    opacity: 0.7,
-    letterSpacing: 1,
   },
   nameLabel: {
     color: KARELA.color.textPrimary,
@@ -129,15 +124,7 @@ export const dashboard_ui = StyleSheet.create({
     height: 80,
     zIndex: 10,
   },
-  mapButton: {
-    position: "absolute",
-    bottom: 15,
-    right: 15,
-    backgroundColor: KARELA.color.brand,
-    paddingHorizontal: KARELA.space.md,
-    paddingVertical: 6,
-    borderRadius: KARELA.space.sm,
-  },
+  mapButton: { position: "absolute", bottom: KARELA.space.md, right: KARELA.space.md },
   mapButtonText: {
     fontSize: 11,
     fontFamily: KARELA.font.bold,
@@ -358,7 +345,7 @@ export const dashboard_ui = StyleSheet.create({
     gap: 15,
   },
   commandBtn: {
-    backgroundColor: "#000",
+    backgroundColor: KARELA.color.bg,
     padding: 15,
     borderRadius: KARELA.radius.md,
     alignItems: "center",
@@ -382,7 +369,7 @@ export const dashboard_ui = StyleSheet.create({
     marginTop: 5,
   },
   commandBtnTextActive: {
-    color: "#000",
+    color: KARELA.color.onBright,
   },
   closeConsoleBtn: {
     marginTop: KARELA.space.xxxl,
@@ -395,18 +382,7 @@ export const dashboard_ui = StyleSheet.create({
     fontFamily: KARELA.font.bold,
     letterSpacing: 2,
   },
-  customizeBtn: {
-    backgroundColor: "rgba(124, 242, 5, 0.1)",
-    borderWidth: 1,
-    borderColor: KARELA.color.brand,
-    borderRadius: KARELA.space.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 6,
-    marginTop: KARELA.space.sm,
-    gap: 5,
-  },
+  customizeBtn: { marginTop: KARELA.space.sm },
   customizeBtnText: {
     color: KARELA.color.brand,
     fontSize: KARELA.size.caption,

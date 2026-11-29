@@ -23,6 +23,7 @@
  */
 
 import { decode } from "base64-arraybuffer";
+import { logRequestError } from "../networkErrors";
 import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../database/supabase/config";
 import { QuestEngine } from "./QuestEngine";
@@ -72,6 +73,8 @@ export interface SubmitReportResult {
   node_id?: string;
   consensus_reached?: boolean;
   node_status?: NodeStatus;
+  /** Paid by the server (supabase/15_server_rewards.sql). Missing before 15. */
+  reward?: { xp: number; gems: number };
   error?: string;
   message?: string;
 }
@@ -80,13 +83,18 @@ export interface SubmitReportResult {
 // CONSTANTS
 // ============================================================
 
+// Labels match the landing page's report screen. The ids are stored in the
+// database, so never rename an id, only its label.
 export const CIVIC_CATEGORIES: { id: CivicCategory; label: string; icon: string }[] = [
-  { id: "trash", label: "Trash/Litter", icon: "trash-outline" },
+  { id: "trash", label: "Trash", icon: "trash-outline" },
   { id: "flooding", label: "Flooding", icon: "water-outline" },
-  { id: "drain_blockage", label: "Drain Blockage", icon: "warning-outline" },
-  { id: "damaged_infrastructure", label: "Damaged Infrastructure", icon: "construct-outline" },
-  { id: "unsafe_area", label: "Unsafe Area", icon: "alert-circle-outline" },
+  { id: "drain_blockage", label: "Drain blockage", icon: "warning-outline" },
+  { id: "damaged_infrastructure", label: "Road damage", icon: "construct-outline" },
+  { id: "unsafe_area", label: "Unsafe area", icon: "alert-circle-outline" },
 ];
+
+export const getCategoryLabel = (id: string): string =>
+  CIVIC_CATEGORIES.find((c) => c.id === id)?.label ?? id;
 
 // Category-specific decay rates (μ) — matches the SQL function
 export const DECAY_RATES: Record<CivicCategory, number> = {
@@ -104,9 +112,39 @@ export const CONSENSUS_CONFIG = {
   TIME_WINDOW_HOURS: 72,    // Reports must arrive within this window
 };
 
+/**
+ * Plain-language progress toward verification, like the site's
+ * "2 of 3 reports. One more verifies it."
+ */
+export const describeConsensus = (
+  reportCount: number,
+  minReports: number = CONSENSUS_CONFIG.MIN_REPORTS,
+): string => {
+  const count = Math.max(0, Math.min(reportCount, minReports));
+  const left = minReports - count;
+  if (left <= 0) return `${minReports} of ${minReports} reports. Verified by neighbours.`;
+  const more = left === 1 ? "One more report verifies it." : `${left} more reports verify it.`;
+  return `${count} of ${minReports} reports here. ${more}`;
+};
+
 // ============================================================
 // PUBLIC API
 // ============================================================
+
+/**
+ * Reads how many people have reported a node. submit_civic_report does not
+ * return this, and logged-in users may read civic_nodes (05_lock_down_civic.sql
+ * keeps SELECT). Returns null if it cannot be read (offline, etc).
+ */
+export const getNodeReportCount = async (nodeId: string): Promise<number | null> => {
+  const { data, error } = await supabase
+    .from("civic_nodes")
+    .select("report_count")
+    .eq("id", nodeId)
+    .single();
+  if (error || data == null) return null;
+  return Number(data.report_count);
+};
 
 /**
  * Submits a civic report.
@@ -143,7 +181,8 @@ export const submitCivicReport = async (
   // submit_civic_report returns { error: 'duplicate_report' } with no `success`
   // field and inserts nothing, yet PostgREST reports no transport error — so an
   // unconditional sync would credit civic progress for a rejected report.
-  if (result?.success) {
+  // With 15 the server adds civic quest progress itself (result.reward).
+  if (result?.success && !result.reward) {
     try {
       await QuestEngine.syncCivicProgress(userId);
     } catch (e) {
@@ -172,7 +211,7 @@ export const getNearbyNodes = async (
   });
 
   if (error) {
-    console.error("Failed to fetch nearby nodes:", error);
+    logRequestError("Failed to fetch nearby nodes:", error);
     return [];
   }
 
