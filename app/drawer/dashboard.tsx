@@ -2,7 +2,8 @@ import { QuestCard } from "@/components/QuestCard";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useIsFocused, useNavigation } from "expo-router";
+import { router, useNavigation } from "expo-router";
+import { useIsFocused } from "@react-navigation/native";
 import { useEffect, useRef, useState } from "react";
 import {
     Image,
