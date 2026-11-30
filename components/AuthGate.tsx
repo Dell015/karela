@@ -1,17 +1,17 @@
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/Button";
 import { KARELA } from "@/styles/designSystem";
-import { LinearGradient } from "expo-linear-gradient";
+import * as SplashScreen from "expo-splash-screen";
 import { usePathname, useRouter, useSegments } from "expo-router";
 import React, { useEffect } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 /**
  * Auth Route Guard.
  * Wraps the app navigation and redirects based on auth state:
  * - Not logged in → redirects to /auth/login (unless already on auth pages)
  * - Logged in → redirects away from auth pages to /drawer/dashboard
- * - Loading → shows a branded splash screen
+ * - Loading → keeps the native splash up, then hides it
  */
 export const AuthGate = ({ children }: { children: React.ReactNode }) => {
   const { user, loading, profile, profileFailed, reloadProfile, logout } = useAuth();
@@ -35,20 +35,15 @@ export const AuthGate = ({ children }: { children: React.ReactNode }) => {
     }
   }, [user, loading, segments, pathname, router]);
 
-  // Loading state — show branded splash
+  // The native splash (logo on the app background) stays up while the
+  // session loads, then fades into the first real screen. No spinner, no
+  // second "loading" screen (docs/UI_PLAN.md 3.1).
+  useEffect(() => {
+    if (!loading) SplashScreen.hideAsync().catch(() => {});
+  }, [loading]);
+
   if (loading) {
-    return (
-      <View style={styles.splash}>
-        <LinearGradient
-          colors={KARELA.gradient}
-          style={styles.logo}
-        >
-          <Text style={styles.logoText}>K</Text>
-        </LinearGradient>
-        <ActivityIndicator color={KARELA.color.brand} style={styles.spinner} />
-        <Text style={styles.loadingText}>Loading...</Text>
-      </View>
-    );
+    return <View style={styles.blank} />;
   }
 
   // Signed in, but the profile could not be loaded (offline or the server is down).
@@ -84,20 +79,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 20,
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: 24,
-  },
-  logoText: {
-    color: KARELA.color.onBright,
-    fontSize: 28,
-    fontFamily: KARELA.font.black,
-  },
-  spinner: { marginBottom: 12 },
+  blank: { flex: 1, backgroundColor: KARELA.color.bg },
   failTitle: {
     color: KARELA.color.textPrimary,
     fontSize: KARELA.size.h1,
@@ -115,9 +97,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   failButton: { marginBottom: 12 },
-  loadingText: {
-    color: KARELA.color.textMuted,
-    fontSize: KARELA.size.label,
-    fontFamily: KARELA.font.medium,
-  },
 });

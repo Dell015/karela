@@ -205,7 +205,7 @@ export default function ProfilePage() {
         {/* HEADER */}
         <View style={s.topBar}>
           <IconButton icon="chevron-back" label="Back" onPress={() => router.back()} />
-          <IconButton icon="settings-outline" label="Settings" onPress={() => router.push("/drawer/settings")} />
+          <IconButton icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
         </View>
 
         <View style={s.identity}>
@@ -276,7 +276,7 @@ export default function ProfilePage() {
         {/* RECENT RUNS */}
         <View style={[s.rowBetween, s.sectionHead]}>
           <Text style={[s.sectionTitle, s.inlineTitle]}>Recent runs</Text>
-          <Button label="Calendar" variant="link" size="sm" onPress={() => router.push("/drawer/calendar")} />
+          <Button label="Calendar" variant="link" size="sm" onPress={() => router.push("/calendar")} />
         </View>
         <View style={s.list}>
           {records && records.recent.length === 0 && (
@@ -340,7 +340,7 @@ export default function ProfilePage() {
           </Text>
           <View style={s.aniActions}>
             <Button label={stats?.ai_notes ? "Edit notes" : "Add notes"} variant="secondary" size="sm" onPress={openEdit} />
-            <Button label="Talk to Ani" variant="link" size="sm" onPress={() => router.push("/drawer/ai_coach")} />
+            <Button label="Talk to Ani" variant="link" size="sm" onPress={() => router.push("/ai_coach")} />
           </View>
         </View>
 
@@ -348,7 +348,7 @@ export default function ProfilePage() {
         <Text style={s.sectionTitle}>More</Text>
         <View style={s.list}>
           <Row icon="people-outline" label="Squad and guild" onPress={() => router.push("/drawer/guilds")} />
-          <Row icon="settings-outline" label="Settings" onPress={() => router.push("/drawer/settings")} />
+          <Row icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
           <Row icon="log-out-outline" label="Log out" danger onPress={confirmLogout} last />
         </View>
       </ScrollView>

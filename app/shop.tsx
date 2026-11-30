@@ -28,7 +28,7 @@ import {
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
 import { Image } from "expo-image";
-import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { ReactNode, useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -53,7 +53,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
  * screens only until store billing is built: Buy says so, nothing is charged.
  */
 export default function ShopScreen() {
-  const navigation = useNavigation("/drawer");
   const router = useRouter();
   const { profile, reloadProfile } = useAuth();
   const buffs = useBuffs();
@@ -169,8 +168,7 @@ export default function ShopScreen() {
             <KarelaIcon name="freeze" size={20} color={KARELA.vibrant.neonTeal} />
             <Text style={styles.walletNum}>{freezes}</Text>
           </View>
-          {/* Right side, like every other screen: the drawer opens from the right. */}
-          <IconButton icon="menu" label="Open menu" onPress={() => (navigation as any).openDrawer()} />
+          <IconButton icon="close" label="Close" onPress={() => (router.canGoBack() ? router.back() : router.replace("/drawer/dashboard"))} />
         </View>
 
         <ScrollView

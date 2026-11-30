@@ -11,7 +11,7 @@ export default {
     orientation: "portrait",
     icon: "./assets/images/icon.png",
     scheme: "karela",
-    userInterfaceStyle: "automatic",
+    userInterfaceStyle: "dark", // Karela is dark-only: alerts, keyboards and pickers match
 
     ios: {
       supportsTablet: true,
@@ -37,7 +37,7 @@ export default {
 
     android: {
       adaptiveIcon: {
-        backgroundColor: "#E6F4FE",
+        backgroundColor: "#0E1916",
         foregroundImage: "./assets/images/android-icon-foreground.png",
         backgroundImage: "./assets/images/android-icon-background.png",
         monochromeImage: "./assets/images/android-icon-monochrome.png",
@@ -67,13 +67,30 @@ export default {
         "expo-splash-screen",
         {
           image: "./assets/images/splash-icon.png",
-          imageWidth: 200,
+          imageWidth: 160,
           resizeMode: "contain",
-          backgroundColor: "#ffffff",
-          dark: { backgroundColor: "#000000" },
+          // The app's own background, so the splash hands over to the first
+          // screen with no white flash (docs/UI_PLAN.md 3.1).
+          backgroundColor: "#0E1916",
+          dark: { backgroundColor: "#0E1916" },
         },
       ],
-      "expo-font",
+      [
+        // Fonts built into the app, so text never flashes the system font
+        // in a development or store build. Expo Go still loads them at
+        // runtime (app/_layout.tsx).
+        "expo-font",
+        {
+          fonts: [
+            "./assets/fonts/Excon-Thin.otf",
+            "./assets/fonts/Excon-Light.otf",
+            "./assets/fonts/Excon-Regular.otf",
+            "./assets/fonts/Excon-Medium.otf",
+            "./assets/fonts/Excon-Bold.otf",
+            "./assets/fonts/Excon-Black.otf",
+          ],
+        },
+      ],
       "expo-sqlite",
       "expo-notifications",
       "@react-native-community/datetimepicker",

@@ -4,7 +4,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
   ActivityIndicator,
-  Pressable,
   PressableProps,
   StyleProp,
   StyleSheet,
@@ -12,49 +11,37 @@ import {
   View,
   ViewStyle,
 } from "react-native";
-import { useReducedMotion } from "react-native-reanimated";
+
+import { Glass } from "./Glass";
+import { PressableScale } from "./PressableScale";
 
 /**
- * Karela buttons. One family for the whole app, modelled on the landing
- * page (website-v2/css/base.css .btn--primary / --ink / --outline):
+ * Karela buttons. One family for the whole app (IMPLEMENTATION_PLAN.md 1):
  *
- *   primary    lime -> teal gradient pill, dark ink    main action on a screen
- *   civic      orange pill, dark ink                   reporting, "still there"
- *   danger     coral pill, dark ink                    stop, destructive
- *   secondary  dark surface, thin light edge           cancel, second choice
- *   link       lime text, no box                       "view details", "open map"
+ *   primary    Karela gradient capsule, dark ink   the ONE main action on a screen
+ *   secondary  aqua-tinted capsule, aqua ink       second choice ("Chat with Ani")
+ *   civic      solid orange capsule                reporting
+ *   danger     solid coral capsule                 stop, destructive
+ *   link       lime text, no box                   "See all", "Edit"
  *
- * Every variant is at least KARELA.tap (48) tall or gets hitSlop to 48,
- * uses Excon by font name (never fontWeight), and presses down slightly:
- * motion that answers a tap. With reduce motion on, it dims instead.
+ * Capsules with smooth corners, a thin light line along the top edge for
+ * the glassy highlight, press-down spring (PressableScale) and a light
+ * haptic for the coloured ones. Every size reaches a 48 pt tap target.
  */
 
 type Variant = "primary" | "civic" | "danger" | "secondary" | "link";
-type Size = "md" | "sm";
+type Size = "lg" | "md" | "sm";
 type IconName = keyof typeof Ionicons.glyphMap;
-
-const FILL: Record<Exclude<Variant, "secondary" | "link">, readonly [string, string]> = {
-  primary: KARELA.gradient,
-  civic: [KARELA.color.civic, KARELA.color.civic],
-  danger: [KARELA.color.danger, KARELA.color.danger],
-};
 
 const INK: Record<Variant, string> = {
   primary: KARELA.color.onBright,
   civic: KARELA.color.onBright,
   danger: KARELA.color.onBright,
-  secondary: KARELA.color.textPrimary,
+  secondary: "#7CF8DE",
   link: KARELA.color.brand,
 };
 
-const HEIGHT: Record<Size, number> = { md: 52, sm: 40 };
-
-/** Press feedback shared by every pressable in this file. */
-const usePressStyle = () => {
-  const reduceMotion = useReducedMotion();
-  return (pressed: boolean): ViewStyle =>
-    pressed ? (reduceMotion ? { opacity: 0.7 } : { transform: [{ scale: 0.97 }], opacity: 0.9 }) : {};
-};
+const HEIGHT: Record<Size, number> = { lg: 56, md: 52, sm: 40 };
 
 interface ButtonProps extends Omit<PressableProps, "children" | "style"> {
   label: string;
@@ -81,7 +68,6 @@ export const Button = ({
   children,
   ...rest
 }: ButtonProps) => {
-  const pressStyle = usePressStyle();
   const ink = INK[variant];
   const isLink = variant === "link";
   const isOff = disabled || loading;
@@ -96,9 +82,7 @@ export const Button = ({
         <>
           {icon && <Ionicons name={icon} size={size === "sm" ? 16 : 18} color={ink} />}
           {children ?? (
-            <Text
-              style={[styles.label, size === "sm" && styles.labelSm, { color: ink }]}
-            >
+            <Text style={[styles.label, size === "sm" && styles.labelSm, size === "lg" && styles.labelLg, { color: ink }]}>
               {label}
             </Text>
           )}
@@ -108,35 +92,32 @@ export const Button = ({
   );
 
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled: !!isOff, busy: !!loading }}
       disabled={isOff}
       hitSlop={isLink ? 12 : slop}
-      style={({ pressed }) => [
+      feedback={isLink || variant === "secondary" ? "none" : "tap"}
+      style={[
         block ? styles.block : styles.hug,
+        isLink ? styles.link : [styles.box, { height: h }, size === "sm" && styles.boxSm, BOX[variant]],
         isOff && styles.off,
-        pressStyle(pressed),
         style,
       ]}
       {...rest}
     >
-      {isLink ? (
-        <View style={[styles.link, { minHeight: 32 }]}>{content}</View>
-      ) : variant === "secondary" ? (
-        <View style={[styles.box, styles.secondary, { height: h }]}>{content}</View>
-      ) : (
+      {variant === "primary" && (
         <LinearGradient
-          colors={FILL[variant]}
+          colors={KARELA.gradient}
           start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0 }}
-          style={[styles.box, { height: h }, variant === "civic" && styles.civicEdge]}
-        >
-          {content}
-        </LinearGradient>
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
       )}
-    </Pressable>
+      {!isLink && <View pointerEvents="none" style={styles.highlight} />}
+      {content}
+    </PressableScale>
   );
 };
 
@@ -146,7 +127,7 @@ interface IconButtonProps extends Omit<PressableProps, "children" | "style"> {
   icon: IconName;
   /** Required: what the button does, for screen readers. */
   label: string;
-  /** surface: glassy dark circle; brand: lime circle; plain: icon only. */
+  /** surface: round glass (readable over maps); brand: gradient circle; plain: icon only. */
   tone?: "surface" | "brand" | "plain";
   iconColor?: string;
   size?: number;
@@ -158,31 +139,39 @@ export const IconButton = ({
   label,
   tone = "surface",
   iconColor,
-  size = KARELA.tap,
+  size = 44,
   style,
   ...rest
 }: IconButtonProps) => {
-  const pressStyle = usePressStyle();
-  const color =
-    iconColor ?? (tone === "brand" ? KARELA.color.onBright : KARELA.color.textPrimary);
+  const color = iconColor ?? (tone === "brand" ? KARELA.color.onBright : KARELA.color.textPrimary);
   const slop = Math.max(0, (KARELA.tap - size) / 2);
+  const glyph = <Ionicons name={icon} size={Math.round(size * 0.46)} color={color} />;
   return (
-    <Pressable
+    <PressableScale
+      kind="icon"
       accessibilityRole="button"
       accessibilityLabel={label}
       hitSlop={slop}
-      style={({ pressed }) => [
-        styles.iconBtn,
-        { width: size, height: size, borderRadius: size / 2 },
-        tone === "surface" && styles.iconSurface,
-        tone === "brand" && styles.iconBrand,
-        pressStyle(pressed),
-        style,
-      ]}
+      style={[styles.iconBtn, { width: size, height: size, borderRadius: size / 2 }, style]}
       {...rest}
     >
-      <Ionicons name={icon} size={Math.round(size * 0.46)} color={color} />
-    </Pressable>
+      {tone === "surface" ? (
+        <Glass live interactive radius={size / 2} style={[styles.iconFill, { width: size, height: size }]}>
+          {glyph}
+        </Glass>
+      ) : tone === "brand" ? (
+        <LinearGradient
+          colors={KARELA.gradient}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.iconFill, { width: size, height: size, borderRadius: size / 2 }]}
+        >
+          {glyph}
+        </LinearGradient>
+      ) : (
+        glyph
+      )}
+    </PressableScale>
   );
 };
 
@@ -195,84 +184,84 @@ interface ChipProps extends Omit<PressableProps, "children" | "style"> {
   style?: StyleProp<ViewStyle>;
 }
 
-/** Selectable pill, like the category chips on the site's report screen. */
+/** Selectable tag: glass capsule, lime tint when selected. */
 export const Chip = ({ label, selected, icon, style, ...rest }: ChipProps) => {
-  const pressStyle = usePressStyle();
-  const ink = selected ? KARELA.color.onBright : KARELA.color.textSecondary;
+  const ink = selected ? KARELA.color.brand : KARELA.color.textSecondary;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: !!selected }}
-      hitSlop={4}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && styles.chipOn,
-        pressStyle(pressed),
-        style,
-      ]}
+      hitSlop={6}
+      feedback="select"
+      style={[styles.chip, selected && styles.chipOn, style]}
       {...rest}
     >
-      {icon && <Ionicons name={icon} size={14} color={selected ? ink : KARELA.color.brand} />}
-      <Text style={[styles.chipText, { color: ink }]}>
-        {label}
-      </Text>
-    </Pressable>
+      {icon && <Ionicons name={icon} size={14} color={selected ? ink : KARELA.color.textMuted} />}
+      <Text style={[styles.chipText, { color: ink }]}>{label}</Text>
+    </PressableScale>
   );
 };
 
+const BOX: Record<Exclude<Variant, "link">, ViewStyle> = {
+  primary: {},
+  secondary: {
+    backgroundColor: "rgba(0,245,212,0.14)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(0,245,212,0.32)",
+  },
+  civic: { backgroundColor: KARELA.color.civic },
+  danger: { backgroundColor: KARELA.color.danger },
+};
+
 const styles = StyleSheet.create({
-  // Never truncate a label: no numberOfLines (iOS can measure the width
-  // with a fallback font before Excon loads, then cut "Calendar" to "Calen…"),
-  // and buttons that size to their text never shrink below it in a row.
+  // Never truncate a label: buttons that size to their text never shrink below it.
   hug: { alignSelf: "flex-start", flexShrink: 0 },
   block: { alignSelf: "stretch" },
-  off: { opacity: 0.5 },
+  off: { opacity: 0.45 },
   box: {
-    borderRadius: KARELA.radius.pill,
-    paddingHorizontal: KARELA.space.xxl,
+    borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
+    overflow: "hidden",
+    paddingHorizontal: 24,
     justifyContent: "center",
     alignItems: "center",
   },
-  secondary: {
-    backgroundColor: KARELA.color.surfaceAlt,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
+  boxSm: { paddingHorizontal: 16 },
+  highlight: {
+    position: "absolute",
+    top: 0,
+    left: 18,
+    right: 18,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.45)",
   },
-  // thin gold edge so the orange reads on bright map tiles
-  civicEdge: { borderWidth: 1, borderColor: "rgba(255,214,10,0.45)" },
-  link: { justifyContent: "center" },
+  link: { justifyContent: "center", minHeight: 32 },
   inner: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: KARELA.space.sm,
   },
-  label: {
-    fontFamily: KARELA.font.bold,
-    fontSize: 16,
-  },
+  label: { fontFamily: KARELA.font.bold, fontSize: 16 },
   labelSm: { fontSize: 14 },
+  labelLg: { fontSize: 17 },
 
   iconBtn: { justifyContent: "center", alignItems: "center" },
-  iconSurface: {
-    backgroundColor: "rgba(17,24,19,0.86)", // surface at 86%: readable over maps
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
-  },
-  iconBrand: { backgroundColor: KARELA.color.brand },
+  iconFill: { justifyContent: "center", alignItems: "center" },
 
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: KARELA.space.xs + 2,
-    minHeight: 40,
-    paddingHorizontal: KARELA.space.lg,
-    borderRadius: KARELA.radius.pill,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
-    backgroundColor: KARELA.color.surface,
+    gap: 6,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
+    backgroundColor: KARELA.glass.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
-  chipOn: { backgroundColor: KARELA.color.brand, borderColor: KARELA.color.brand },
+  chipOn: { backgroundColor: "rgba(124,242,5,0.16)", borderColor: "rgba(124,242,5,0.4)" },
   chipText: { fontFamily: KARELA.font.medium, fontSize: 14 },
 });

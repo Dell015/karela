@@ -25,7 +25,7 @@
 
 export const KARELA = {
   // --- Signature gradient (lime → teal), used on primary buttons ---
-  gradient: ["#7CF205", "#209F77"] as const,
+  gradient: ["#7CF205", "#00F5D4"] as const, // the Karela gradient: lime to aqua
   gradientPlay: ["#7CF205", "#5BB104"] as const,
 
   // --- Core colors ---
@@ -34,14 +34,19 @@ export const KARELA = {
     brandDeep: "#209F77",
 
     // Green-black surfaces, lightest last. Same values as the site.
-    bg: "#0B0F0C",
-    bgGlow: "#0B0F0C",
-    surface: "#111813",
-    surfaceAlt: "#17211A",
-    surfaceSoft: "#1E2B22",
+    // Deep green-teal, never pitch black: same hue as between lime and aqua.
+    bg: "#0E1916",
+    bgTop: "#12211C",
+    bgBottom: "#0C1613",
+    bgGlow: "#0E1916",
+    surface: "#15231F",
+    surfaceAlt: "#1A2B26",
+    surfaceSoft: "#21342E",
+    aqua: "#00F5D4",
+    sky: "#00BBF9",
 
-    line: "rgba(214,255,190,0.13)",
-    lineSoft: "rgba(214,255,190,0.07)",
+    line: "rgba(255,255,255,0.12)",
+    lineSoft: "rgba(255,255,255,0.07)",
 
     textPrimary: "#F3F5EE", // headings and body (site --ink)
     textSecondary: "#B9C2B3", // secondary copy (site --ink-2)
@@ -83,7 +88,7 @@ export const KARELA = {
     energy: ["#FFD60A", "#FF9F1C"] as const, // sunrise
     civic: ["#FF9F1C", "#FF4D6D"] as const, // hazard
     pulse: ["#7CF205", "#00F5D4"] as const, // meters
-    deep: ["#209F77", "#0B0F0C"] as const, // grounding fade
+    deep: ["#209F77", "#0E1916"] as const, // grounding fade
   },
 
   /**
@@ -119,6 +124,38 @@ export const KARELA = {
     body: 15,
     label: 12,
     caption: 11, // smallest size for readable text
+  },
+
+  /**
+   * Text styles. Use these instead of picking sizes by hand, so every
+   * screen has the same hierarchy (docs/UI_PLAN.md 3.3). Excon by weight
+   * name; tabular numbers for stats so digits don't jump while counting.
+   */
+  text: {
+    largeTitle: { fontFamily: "Excon-Black", fontSize: 34, lineHeight: 41 },
+    title: { fontFamily: "Excon-Bold", fontSize: 22, lineHeight: 28 },
+    headline: { fontFamily: "Excon-Bold", fontSize: 17, lineHeight: 22 },
+    body: { fontFamily: "Excon-Regular", fontSize: 15, lineHeight: 21 },
+    callout: { fontFamily: "Excon-Medium", fontSize: 13, lineHeight: 18 },
+    caption: { fontFamily: "Excon-Medium", fontSize: 11, lineHeight: 14 },
+    stat: { fontFamily: "Excon-Black", fontSize: 40, lineHeight: 44, fontVariant: ["tabular-nums"] as ("tabular-nums")[] },
+    statSm: { fontFamily: "Excon-Bold", fontSize: 22, lineHeight: 26, fontVariant: ["tabular-nums"] as ("tabular-nums")[] },
+  },
+
+  /**
+   * Corner tiers, so not everything is the same pill (docs/UI_PLAN.md 3.1):
+   * control 14 (inputs, small tiles), card 26 (cards, list groups),
+   * hero 30 (the one big card on a screen), pill for buttons, chips, tags
+   * and the dock. Always pair with borderCurve: "continuous".
+   */
+  corner: { control: 14, card: 26, hero: 30, pill: 999 },
+
+  /** Glass surfaces (components/ui/Glass.tsx). */
+  glass: {
+    fill: "rgba(255,255,255,0.07)",
+    edge: "rgba(255,255,255,0.16)",
+    highlight: "rgba(255,255,255,0.18)",
+    tint: "rgba(18,33,28,0.35)",
   },
 
   // --- 4-point spacing scale ---

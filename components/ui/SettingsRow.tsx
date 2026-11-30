@@ -2,6 +2,7 @@ import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import { Glass } from "./Glass";
 
 type IconName = React.ComponentProps<typeof Ionicons>["name"];
 
@@ -19,6 +20,8 @@ interface SettingsRowProps {
   onPress?: () => void;
   /** last row in a group: no divider */
   last?: boolean;
+  /** icon tile colour (default lime) */
+  tint?: string;
 }
 
 /** One row of a settings group: icon, label, hint, and a switch, value or chevron. */
@@ -32,6 +35,7 @@ export const SettingsRow = ({
   toggle,
   onPress,
   last,
+  tint = KARELA.color.brand,
 }: SettingsRowProps) => {
   const ink = danger ? KARELA.color.danger : KARELA.color.textPrimary;
   const valueColor =
@@ -43,8 +47,8 @@ export const SettingsRow = ({
 
   const body = (
     <>
-      <View style={[s.iconBox, danger && s.iconDanger]}>
-        <Ionicons name={icon} size={20} color={danger ? KARELA.color.danger : KARELA.color.textSecondary} />
+      <View style={[s.iconBox, { backgroundColor: (danger ? KARELA.color.danger : tint) + "29" }]}>
+        <Ionicons name={icon} size={17} color={danger ? KARELA.color.danger : tint} />
       </View>
       <View style={s.text}>
         <Text style={[s.label, { color: ink }]}>{label}</Text>
@@ -56,8 +60,8 @@ export const SettingsRow = ({
           value={toggle.value}
           onValueChange={toggle.onChange}
           disabled={toggle.disabled}
-          trackColor={{ false: KARELA.color.surfaceSoft, true: KARELA.color.brandDeep }}
-          thumbColor={toggle.value ? KARELA.color.brand : KARELA.color.textMuted}
+          trackColor={{ false: KARELA.color.surfaceSoft, true: KARELA.color.brand }}
+          thumbColor="#FFFFFF"
           ios_backgroundColor={KARELA.color.surfaceSoft}
           accessibilityLabel={label}
         />
@@ -71,7 +75,12 @@ export const SettingsRow = ({
   const press = toggle && !toggle.disabled ? () => toggle.onChange(!toggle.value) : onPress;
 
   if (!press) {
-    return <View style={[s.row, last && s.last]}>{body}</View>;
+    return (
+      <View>
+        <View style={s.row}>{body}</View>
+        {!last && <View style={s.sep} />}
+      </View>
+    );
   }
   return (
     <Pressable
@@ -80,9 +89,10 @@ export const SettingsRow = ({
       accessibilityLabel={label}
       accessibilityHint={sublabel}
       accessibilityState={toggle ? { checked: toggle.value } : undefined}
-      style={({ pressed }) => [s.row, last && s.last, pressed && s.pressed]}
+      style={({ pressed }) => [pressed && s.pressed]}
     >
-      {body}
+      <View style={s.row}>{body}</View>
+      {!last && <View style={s.sep} />}
     </Pressable>
   );
 };
@@ -101,7 +111,7 @@ export const SettingsGroup = ({
     <Text style={s.groupTitle} accessibilityRole="header">
       {title}
     </Text>
-    <View style={s.card}>{children}</View>
+    <Glass>{children}</Glass>
     {footnote ? <Text style={s.footnote}>{footnote}</Text> : null}
   </View>
 );
@@ -113,14 +123,7 @@ const s = StyleSheet.create({
     fontSize: KARELA.size.label,
     fontFamily: KARELA.font.bold,
     marginBottom: KARELA.space.sm,
-    marginLeft: KARELA.space.xs,
-  },
-  card: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    marginLeft: KARELA.space.lg,
   },
   footnote: {
     color: KARELA.color.textMuted,
@@ -128,31 +131,29 @@ const s = StyleSheet.create({
     fontFamily: KARELA.font.regular,
     lineHeight: 16,
     marginTop: KARELA.space.sm,
-    marginHorizontal: KARELA.space.xs,
+    marginHorizontal: KARELA.space.lg,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 64,
-    paddingVertical: KARELA.space.md,
-    paddingHorizontal: KARELA.space.lg,
-    gap: KARELA.space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    minHeight: 54,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    gap: 14,
   },
-  last: { borderBottomWidth: 0 },
-  pressed: { backgroundColor: KARELA.color.surfaceAlt },
+  // Hairline between rows starts after the icon tile, like iOS Settings.
+  sep: { height: StyleSheet.hairlineWidth, backgroundColor: KARELA.glass.edge, marginLeft: 16 + 30 + 14 },
+  pressed: { backgroundColor: "rgba(255,255,255,0.06)" },
   iconBox: {
-    width: 36,
-    height: 36,
-    borderRadius: KARELA.radius.sm,
-    backgroundColor: KARELA.color.surfaceAlt,
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderCurve: "continuous",
     justifyContent: "center",
     alignItems: "center",
   },
-  iconDanger: { backgroundColor: "rgba(255,77,109,0.12)" /* coral 12% */ },
   text: { flex: 1 },
-  label: { fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
+  label: { fontSize: 17, fontFamily: KARELA.font.regular },
   sublabel: {
     color: KARELA.color.textMuted,
     fontSize: KARELA.size.label,

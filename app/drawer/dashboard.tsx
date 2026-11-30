@@ -10,7 +10,7 @@ import { QuestCard } from "@/components/QuestCard";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { router, useIsFocused, useNavigation } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
     Image,
@@ -41,7 +41,6 @@ import {
 import { dashboard_ui } from "@/styles/dashboardStyle";
 import { ghostMapStyle } from "@/styles/ghostMapStyle";
 import { getWeatherLine, getWeatherTier, WeatherTier } from "@/services/weatherSafety";
-import type { DrawerNavigationProp } from "expo-router/drawer";
 
 
 export default function Dashboard() {
@@ -60,7 +59,6 @@ export default function Dashboard() {
   const currentStreak = getEffectiveStreak(profile?.stats);
   const lastActive = profile?.stats?.last_active_date;
   const ranToday = !!lastActive && dayKey(new Date(lastActive)) === dayKey(new Date());
-  const navigation = useNavigation<DrawerNavigationProp<any>>();
   const [currentAniAction, setCurrentAniAction] = useState(
     "Female_rig|female_IDLE",
   );
@@ -279,7 +277,7 @@ export default function Dashboard() {
                     </Text>
                   </View>
                 </View>
-                <IconButton icon="menu" label="Open menu" onPress={() => navigation.openDrawer()} />
+                <IconButton icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
               </View>
 
               {/* Player Card */}
@@ -290,7 +288,7 @@ export default function Dashboard() {
                 streakAtRisk={isStreakAtRisk(profile?.stats)}
                 gems={Number(profile?.stats?.gems || 0)}
                 freezes={Number(profile?.stats?.streak_freeze_count || 0)}
-                onPress={() => router.push("/drawer/progress")}
+                onPress={() => router.push("/progress")}
               />
 
               <TodayCard
@@ -299,9 +297,9 @@ export default function Dashboard() {
                 weatherTier={weather.status === "ok" ? weather.tier : null}
                 city={weather.city}
                 needsCheckCount={needsCheckCount}
-                onStartRun={() => router.push("/drawer/maps")}
-                onOpenCalendar={() => router.push("/drawer/calendar")}
-                onOpenMap={() => router.push("/drawer/maps")}
+                onStartRun={() => router.push("/run")}
+                onOpenCalendar={() => router.push("/calendar")}
+                onOpenMap={() => router.push("/run")}
               />
 
               {/* Map Preview Section */}
@@ -369,7 +367,7 @@ export default function Dashboard() {
                   label="Open map"
                   size="sm"
                   icon="map-outline"
-                  onPress={() => router.push("/drawer/maps")}
+                  onPress={() => router.push("/run")}
                   style={dashboard_ui.mapButton}
                 />
               </View>
@@ -436,7 +434,7 @@ export default function Dashboard() {
               {/* Chat with Ani */}
               <Text style={dashboard_ui.sectionTitle}>Chat with Ani</Text>
               <TouchableOpacity
-                onPress={() => router.push("/drawer/ai_coach")}
+                onPress={() => router.push("/ai_coach")}
                 accessibilityRole="button"
                 accessibilityLabel="Chat with Ani"
               >
@@ -452,7 +450,7 @@ export default function Dashboard() {
                     {/* Looks like a field, opens the chat (typing here used to go nowhere). */}
                     <Pressable
                       style={dashboard_ui.nestedInputContainer}
-                      onPress={() => router.push("/drawer/ai_coach")}
+                      onPress={() => router.push("/ai_coach")}
                       accessibilityRole="button"
                       accessibilityLabel="Message Ani"
                     >
@@ -462,7 +460,7 @@ export default function Dashboard() {
                         label="Open chat with Ani"
                         tone="brand"
                         size={40}
-                        onPress={() => router.push("/drawer/ai_coach")}
+                        onPress={() => router.push("/ai_coach")}
                       />
                     </Pressable>
                   </View>

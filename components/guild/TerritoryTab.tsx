@@ -34,7 +34,7 @@ export const TerritoryTab = ({ state }: { state: TerritoryState }) => {
               ? `Territory Boost is on: your guild's distance counts ${r.boost_multiplier}x (${timeLeft(state.boost_until)}).`
               : "A Territory Boost makes your guild's distance count 1.2x for a day."}
           </Text>
-          {!state.boost_until && <Button label="Shop" size="sm" variant="secondary" onPress={() => router.push("/drawer/shop")} />}
+          {!state.boost_until && <Button label="Shop" size="sm" variant="secondary" onPress={() => router.push("/shop")} />}
         </View>
       )}
       {!inGuild && (

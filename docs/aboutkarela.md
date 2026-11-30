@@ -955,7 +955,7 @@ Karela must never be the reason a user puts themselves in danger. The Safety Tie
 | Tier 3: Hard Lock | PAGASA Signal 4–5 OR admin Emergency Lock | **All movement rewards disabled.** GPS tracking suspended. Only Safety Check-in and Request Assistance visible. Gems awarded for staying safe. |
 | Tier 4: Recovery | Admin marks zone Yellow or Green | Recovery Quests unlock in cleared zones only. PoI required for all civic missions. |
 
-> **PAGASA Integration Note:** PAGASA does not currently provide a public REST API. Tier 2–4 escalation is a hybrid system: OpenWeatherMap handles Tier 0–1 automatically; a Karela Admin or verified LGU coordinator manually escalates to Tier 2–4 using official PAGASA bulletins. A PAGASA webhook partnership is a Phase 4 roadmap milestone.
+> **PAGASA Integration Note:** PAGASA has no open public API for its tropical cyclone bulletins and wind signals. (It has forecast APIs, such as ten-day and seasonal forecasts, used with partner agencies.) Tier 2–4 escalation is a hybrid system: OpenWeatherMap handles Tier 0–1 automatically; a Karela Admin or verified LGU coordinator manually escalates to Tier 2–4 using official PAGASA bulletins. A PAGASA webhook partnership is a Phase 4 roadmap milestone.
 
 ### Quest Timeline — Before vs. After
 
@@ -1033,7 +1033,7 @@ Karela is designed to comply with the **Philippine Data Privacy Act of 2012 (Rep
 
 - **Privacy Zones:** Up to 5 "Blur Zones" (100m radius) around any location. GPS trails inside these zones are never stored — not even in SQLite.
 - **Location Sharing:** Squad Vision is opt-in, off by default, revocable at any time.
-- **Data Deletion:** Full account deletion within 72 hours of request, per RA 10173. Supabase cascading deletes ensure all related records (missions, poi_submissions, ghost_routes sync) are purged.
+- **Data Deletion:** Full account deletion within 72 hours of request. RA 10173 gives users the right to have their data erased; the 72-hour time is Karela's own commitment, not a deadline set by the law. (The law's 72-hour rule is for reporting a data breach to the NPC.) Supabase cascading deletes ensure all related records (missions, poi_submissions, ghost_routes sync) are purged.
 - **Consent:** All permissions granted with plain-language justifications; revocable at OS level without account penalty.
 - **Ani's data use:** Users are explicitly informed during onboarding that body profile data (height, weight, fitness level) is used exclusively to personalize Ani's coaching and is never shared with third parties or used for advertising.
 
@@ -1043,7 +1043,7 @@ Partners **receive:** aggregate foot traffic counts, voucher redemption counts, 
 
 Partners **never receive:** individual user names, IDs, GPS trails, movement history, Level, Squad membership, body profile, or any personally identifiable information.
 
-**NPC Registration:** Karela will register with the National Privacy Commission as a personal information controller prior to public launch, as required by RA 10173.
+**NPC Registration:** Karela will register with the National Privacy Commission as a personal information controller prior to public launch. Under NPC Circular 2022-04, registration is mandatory once Karela processes sensitive personal information (such as health details) of 1,000 or more people, and may also apply because Ani personalizes coaching from user data (profiling).
 
 ---
 
@@ -1125,7 +1125,7 @@ At 5% conversion from free to Scout Pass, a base of 1,000 MAU yields 50 paying u
 
 **The social media integration opportunity.** Filipinos rank among the highest global users of Facebook, TikTok, and Viber. The Day 7 summary card, Guild territory announcements, and milestone Feathers are all designed to be shareable to these platforms — driving organic acquisition through peer visibility.
 
-**The disaster-preparedness gap.** The Philippines experiences an average of 20 typhoons per year, with Cagayan Valley among the most frequently affected regions. There is no existing consumer app that prepares communities for typhoons while also being a daily health platform. Karela's Bayanihan Protocol occupies this space uniquely.
+**The disaster-preparedness gap.** About 20 tropical cyclones enter the Philippine Area of Responsibility each year, and about 8 or 9 of them cross the country (PAGASA), with Cagayan Valley among the most frequently affected regions. There is no existing consumer app that prepares communities for typhoons while also being a daily health platform. Karela's Bayanihan Protocol occupies this space uniquely.
 
 ---
 
@@ -1150,7 +1150,7 @@ Tuguegarao is chosen over Metro Manila for the launch because:
 - Physical presence: flyers at popular walking routes (Peniel Beach, CSU campus perimeter), QR codes at tricy stops linking to the app
 
 **Institutional acquisition:**
-- Barangay captain outreach — Tuguegarao has 68 barangays; 5–10 early adopter barangay captains as "Karela Barangay Champions" provides both users and civic credibility
+- Barangay captain outreach — Tuguegarao has 49 barangays; 5–10 early adopter barangay captains as "Karela Barangay Champions" provides both users and civic credibility
 - CDRRMO (City Disaster Risk Reduction and Management Office) partnership for Bayanihan Protocol pilot — a single letter of support or MOU dramatically strengthens the thesis and the competition submission
 - B2B sales to local SMEs along high-foot-traffic walking routes (coffee shops, convenience stores, pharmacies near CSU) — 5 Quest Nodes at launch creates a destination economy within the app from day one
 
