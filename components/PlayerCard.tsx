@@ -1,10 +1,10 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
-import { KARELA } from "@/styles/designSystem";
+import { Card, PressableScale, ProgressBar, ProgressRing } from "@/components/ui";
 import { getStreakTier } from "@/services/streakMultiplier";
+import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 interface PlayerCardProps {
   level: number;
@@ -17,143 +17,128 @@ interface PlayerCardProps {
   gems: number;
   /** Streak Freezes held (Shop). */
   freezes: number;
+  /** Opens Progress. */
   onPress?: () => void;
+  /** Opens the Shop. */
+  onGemsPress?: () => void;
 }
 
 const XP_PER_LEVEL = 1000; // COMPUTATIONS.md
 
 /**
+ * The player card on Home (live glass, the one hero card): level ring with
+ * the Karela gradient, XP to the next level, streak and its multiplier,
+ * Gems and Streak Freezes. Tapping the card opens Progress; tapping the
+ * Gems opens the Shop.
+ *
  * Never tells the user to run: in a storm the app must not (Bayanihan rule).
  * TodayCard, which knows the weather, gives that advice.
- *
- * The Player Card on Home: level and XP to the next one, the streak and its
- * XP multiplier, Gems and Streak Freezes. Tapping it opens Progress.
- * The name is in the header right above it, so it isn't repeated here.
  */
-export const PlayerCard = ({ level, xp, streak, streakAtRisk, gems, freezes, onPress }: PlayerCardProps) => {
+export const PlayerCard = ({
+  level,
+  xp,
+  streak,
+  streakAtRisk,
+  gems,
+  freezes,
+  onPress,
+  onGemsPress,
+}: PlayerCardProps) => {
   // XP can briefly read 1000+ before the level-up lands; never show more than a full bar.
   const levelXP = Math.min(Math.max(0, xp), XP_PER_LEVEL);
   const toNext = XP_PER_LEVEL - levelXP;
-  const progress = (levelXP / XP_PER_LEVEL) * 100;
   const tier = getStreakTier(streak);
-  const streakColor = streak === 0 ? KARELA.color.textFaint : streakAtRisk ? KARELA.color.civic : KARELA.vibrant.techOrange;
+  const lit = streak > 0;
+  const flame = !lit ? KARELA.color.textFaint : streakAtRisk ? KARELA.color.civic : KARELA.color.gold;
 
   const a11y = [
     `Level ${level}, ${toNext.toLocaleString()} XP to level ${level + 1}`,
-    `${streak}-day streak${streak > 0 ? `, ${tier.multiplier}x XP` : ""}${streakAtRisk ? ", at risk today" : ""}`,
-    `${gems.toLocaleString()} Gems`,
+    lit ? `${streak}-day streak, ${tier.multiplier}x XP${streakAtRisk ? ", at risk today" : ""}` : "No streak yet",
     `${freezes} Streak ${freezes === 1 ? "Freeze" : "Freezes"}`,
   ].join(". ");
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={a11y}
-      accessibilityHint="Opens your progress"
-      style={({ pressed }) => pressed && { opacity: 0.9 }}
-    >
-      {/* Thin Karela-gradient border */}
-      <LinearGradient colors={KARELA.gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.frame}>
-        <View style={styles.inner}>
-          <View style={styles.topRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Level</Text>
-              <Text style={styles.level}>{level}</Text>
-            </View>
-            <View style={styles.streakBox}>
-              <Text style={styles.label}>Streak</Text>
-              <View style={styles.streakValueRow}>
-                <KarelaIcon name="streak" size={20} color={streakColor} />
-                <Text style={styles.streakValue}>
-                  {streak} {streak === 1 ? "day" : "days"}
-                </Text>
-              </View>
-              <Text style={[styles.multiplier, streakAtRisk && { color: KARELA.color.civic }]}>
-                {streakAtRisk ? "At risk today" : `${tier.multiplier}x XP`}
-              </Text>
-            </View>
+    <Card hero style={styles.card}>
+      <PressableScale
+        kind="card"
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={a11y}
+        accessibilityHint="Opens your progress"
+      >
+        <View style={styles.top}>
+          <ProgressRing value={levelXP / XP_PER_LEVEL} size={68} stroke={6}>
+            <Text style={styles.ringNumber}>{level}</Text>
+          </ProgressRing>
+          <View style={styles.topText}>
+            <Text style={styles.level}>Level {level}</Text>
+            <Text style={styles.toNext}>
+              {toNext.toLocaleString()} XP to level {level + 1}
+            </Text>
           </View>
+          <Ionicons name="chevron-forward" size={18} color={KARELA.color.textFaint} />
+        </View>
 
-          <View style={styles.meterRow}>
-            <View style={styles.track}>
-              <LinearGradient
-                colors={KARELA.gradients.pulse}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-                style={[styles.fill, { width: `${progress}%` }]}
-              />
-            </View>
-            <View style={styles.meterLabels}>
-              <Text style={styles.meterText}>
-                {levelXP.toLocaleString()} / {XP_PER_LEVEL.toLocaleString()} XP
+        <ProgressBar value={levelXP / XP_PER_LEVEL} height={8} style={styles.bar} />
+
+        <View style={styles.statsRow}>
+          <View style={styles.stat}>
+            <KarelaIcon name="streak" size={18} color={flame} fillOpacity={lit ? 0.35 : 0} />
+            <Text style={styles.statValue}>{lit ? `${streak}-day streak` : "No streak yet"}</Text>
+            {lit ? (
+              <Text style={[styles.statNote, streakAtRisk && { color: KARELA.color.civic }]}>
+                {streakAtRisk ? "at risk today" : `${tier.multiplier}x XP`}
               </Text>
-              <Text style={styles.meterText}>
-                {toNext.toLocaleString()} to level {level + 1}
-              </Text>
-            </View>
+            ) : null}
           </View>
-
-          <View style={styles.footer}>
-            <View style={styles.pills}>
-              <View style={styles.pill}>
-                <KarelaIcon name="gem" size={15} color={KARELA.vibrant.sky} />
-                <Text style={styles.pillValue}>{gems.toLocaleString()}</Text>
-                <Text style={styles.pillLabel}>Gems</Text>
-              </View>
-              <View style={styles.pill}>
-                <KarelaIcon name="freeze" size={15} color={KARELA.vibrant.neonTeal} />
-                <Text style={styles.pillValue}>{freezes}</Text>
-                <Text style={styles.pillLabel}>{freezes === 1 ? "Freeze" : "Freezes"}</Text>
-              </View>
-            </View>
-            <View style={styles.ctaRow}>
-              <Text style={styles.ctaText}>Progress</Text>
-              <Ionicons name="chevron-forward" size={14} color={KARELA.color.textMuted} />
-            </View>
+          <View style={styles.stat}>
+            <KarelaIcon name="freeze" size={16} color={KARELA.color.aqua} />
+            <Text style={styles.statValue}>{freezes}</Text>
           </View>
         </View>
-      </LinearGradient>
-    </Pressable>
+      </PressableScale>
+
+      <PressableScale
+        kind="icon"
+        feedback="tap"
+        onPress={onGemsPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${gems.toLocaleString()} Gems. Open the Shop.`}
+        style={styles.gems}
+      >
+        <KarelaIcon name="gem" size={15} color={KARELA.color.gold} />
+        <Text style={styles.gemsText}>{gems.toLocaleString()}</Text>
+      </PressableScale>
+    </Card>
   );
 };
 
 const styles = StyleSheet.create({
-  frame: {
-    borderRadius: KARELA.radius.lg,
-    padding: 2,
-    marginBottom: KARELA.space.md,
-  },
-  inner: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg - 2,
-    padding: KARELA.space.lg,
-  },
-  topRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  label: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
-  level: { color: KARELA.color.textPrimary, fontSize: KARELA.size.display, fontFamily: KARELA.font.black, marginTop: 2 },
-  streakBox: { alignItems: "flex-end" },
-  streakValueRow: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4 },
-  streakValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
-  multiplier: { color: KARELA.color.brand, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold, marginTop: 2 },
-  meterRow: { marginTop: KARELA.space.lg },
-  track: { width: "100%", height: 10, backgroundColor: KARELA.color.surfaceSoft, borderRadius: 5, overflow: "hidden" },
-  fill: { height: "100%", borderRadius: 5 },
-  meterLabels: { flexDirection: "row", justifyContent: "space-between", marginTop: 6 },
-  meterText: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
-  footer: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: KARELA.space.md, gap: KARELA.space.sm },
-  pills: { flexDirection: "row", gap: KARELA.space.sm, flexShrink: 1, flexWrap: "wrap" },
-  pill: {
+  card: { marginBottom: KARELA.space.lg },
+  top: { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 84 },
+  topText: { flex: 1 },
+  ringNumber: { ...KARELA.text.statSm, color: KARELA.color.textPrimary },
+  level: { ...KARELA.text.title, color: KARELA.color.textPrimary },
+  toNext: { ...KARELA.text.callout, color: KARELA.color.textMuted, marginTop: 2 },
+  bar: { marginTop: KARELA.space.lg },
+  statsRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 14 },
+  stat: { flexDirection: "row", alignItems: "center", gap: 6 },
+  statValue: { ...KARELA.text.callout, fontSize: 14, color: KARELA.color.textPrimary, fontFamily: KARELA.font.bold },
+  statNote: { ...KARELA.text.callout, color: KARELA.color.brand },
+  gems: {
+    position: "absolute",
+    top: KARELA.space.xl,
+    right: KARELA.space.xl,
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    backgroundColor: KARELA.color.surfaceAlt,
-    paddingHorizontal: KARELA.space.md,
-    minHeight: 32,
-    borderRadius: KARELA.radius.pill,
+    gap: 6,
+    height: 32,
+    paddingHorizontal: 12,
+    borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
+    backgroundColor: "rgba(255,214,10,0.12)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,214,10,0.32)",
   },
-  pillValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold },
-  pillLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
-  ctaRow: { flexDirection: "row", alignItems: "center", gap: 2, minHeight: 32 },
-  ctaText: { color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
+  gemsText: { ...KARELA.text.callout, fontSize: 14, fontFamily: KARELA.font.bold, color: KARELA.color.gold },
 });

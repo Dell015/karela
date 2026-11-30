@@ -4,18 +4,37 @@ import { initDatabase } from "@/services/database/sqlite/database";
 // Defines the background run task; it must load with the app (see the file).
 import "@/services/backgroundRun";
 import { initGhostModelTable } from "@/services/engines/GhostModelManager";
+import { KARELA } from "@/styles/designSystem";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useReducedMotion } from "react-native-reanimated";
 
+// Keep the native splash up until the fonts and the session are ready, so
+// the first frame the user sees is the real screen (AuthGate hides it).
+SplashScreen.preventAutoHideAsync().catch(() => {});
+SplashScreen.setOptions({ fade: true, duration: 250 });
+
+/**
+ * Navigation and motion (docs/UI_PLAN.md section 2):
+ *   - pushed screens use the platform's own transition (on iOS the real
+ *     UIKit push with parallax) and swipe back works everywhere
+ *   - the run opens as a full-screen layer from the Run button
+ *   - only moving between "worlds" (welcome, sign in, the app) crossfades
+ * Native transitions already follow the system Reduce Motion setting.
+ */
 export default function RootLayout() {
-  // One rule for screen changes: fade between sections of the app, slide in
-  // from the right when drilling into details (matches their Back button),
-  // slide up for the run summary (a result card). None with Reduce Motion.
-  const reduceMotion = useReducedMotion();
-  const anim = (a: "fade" | "slide_from_right" | "slide_from_bottom") => ({
-    animation: reduceMotion ? ("none" as const) : a,
+  // Every Excon weight the design system names. In a store build they are
+  // built in (app.config.js expo-font plugin); in Expo Go they load here.
+  const [fontsLoaded, fontError] = useFonts({
+    "Excon-Thin": require("@/assets/fonts/Excon-Thin.otf"),
+    "Excon-Light": require("@/assets/fonts/Excon-Light.otf"),
+    "Excon-Regular": require("@/assets/fonts/Excon-Regular.otf"),
+    "Excon-Medium": require("@/assets/fonts/Excon-Medium.otf"),
+    "Excon-Bold": require("@/assets/fonts/Excon-Bold.otf"),
+    "Excon-Black": require("@/assets/fonts/Excon-Black.otf"),
   });
 
   // Initialize local SQLite tables once at app startup
@@ -28,38 +47,53 @@ export default function RootLayout() {
     }
   }, []);
 
+  // Fonts failed? Carry on with the system font rather than a blank app.
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: KARELA.color.bg }} />;
+
+  const world = { animation: "fade" as const, gestureEnabled: false };
+
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: KARELA.color.bg }}>
       <AuthProvider>
         <AuthGate>
           <Stack
             screenOptions={{
               headerShown: false,
-              gestureEnabled: false,
-              ...anim("fade"),
-              animationDuration: 250,
+              gestureEnabled: true,
+              fullScreenGestureEnabled: true, // swipe back from anywhere, not only the edge
+              animation: "default",
+              contentStyle: { backgroundColor: KARELA.color.bg },
             }}
           >
-            {/* Onboarding / Landing */}
-            <Stack.Screen name="index" />
+            {/* Worlds: crossfade, no swipe back between them */}
+            <Stack.Screen name="index" options={world} />
+            <Stack.Screen name="auth/login" options={world} />
+            <Stack.Screen name="auth/signup" options={{ animation: "default" }} />
+            <Stack.Screen name="drawer" options={world} />
 
-            {/* Auth */}
-            <Stack.Screen name="auth/login" />
-            <Stack.Screen name="auth/signup" />
+            {/* The run: a full-screen layer over the app. No swipe to close
+                mid-run; it ends with Stop. */}
+            <Stack.Screen
+              name="run"
+              options={{ presentation: "fullScreenModal", animation: "slide_from_bottom", gestureEnabled: false }}
+            />
+            {/* The result of a run: rises from below, saved with a button. */}
+            <Stack.Screen name="summary" options={{ animation: "slide_from_bottom", gestureEnabled: false }} />
 
-            {/* Main App (drawer) */}
-            <Stack.Screen name="drawer" />
-
-            {/* Full Screen Modes */}
-            <Stack.Screen name="summary" options={anim("slide_from_bottom")} />
-            <Stack.Screen name="performanceGraph" options={anim("slide_from_right")} />
-            <Stack.Screen name="homepage/CustomizeAni" options={anim("slide_from_right")} />
-            <Stack.Screen name="dashboard/character_creation" options={anim("slide_from_right")} />
-            <Stack.Screen name="settings/privacy-zones" options={anim("slide_from_right")} />
-            <Stack.Screen name="settings/your-data" options={anim("slide_from_right")} />
-            <Stack.Screen name="territory-map" options={anim("slide_from_right")} />
-            <Stack.Screen name="scout-pass" options={anim("slide_from_right")} />
-            <Stack.Screen name="indoor" options={anim("slide_from_right")} />
+            {/* Everything else is pushed with the native transition and swipe back. */}
+            <Stack.Screen name="settings/index" />
+            <Stack.Screen name="settings/privacy-zones" />
+            <Stack.Screen name="settings/your-data" />
+            <Stack.Screen name="shop" />
+            <Stack.Screen name="scout-pass" />
+            <Stack.Screen name="progress" />
+            <Stack.Screen name="calendar" />
+            <Stack.Screen name="performanceGraph" />
+            <Stack.Screen name="ai_coach" />
+            <Stack.Screen name="indoor" />
+            <Stack.Screen name="territory-map" />
+            <Stack.Screen name="homepage/CustomizeAni" />
+            <Stack.Screen name="dashboard/character_creation" />
           </Stack>
         </AuthGate>
       </AuthProvider>

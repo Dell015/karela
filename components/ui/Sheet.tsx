@@ -11,9 +11,15 @@ import {
   View,
 } from "react-native";
 
+import { Backdrop } from "./Backdrop";
 import { IconButton } from "./Button";
 
-/** Bottom sheet with a title and a close button. Used for short forms. */
+/**
+ * Sheet with a title and a close button, for short forms.
+ * iOS: the native page sheet (the screen behind shrinks back, and it drags
+ * down to close with the finger, like every Apple sheet).
+ * Android: slides up over a dimmed backdrop.
+ */
 export const Sheet = ({
   visible,
   title,
@@ -24,26 +30,35 @@ export const Sheet = ({
   title: string;
   onClose: () => void;
   children: React.ReactNode;
-}) => (
-  <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={sheet.backdrop}
-    >
-      <View style={sheet.body}>
-        <View style={sheet.head}>
-          <Text style={sheet.title} accessibilityRole="header">
-            {title}
-          </Text>
-          <IconButton icon="close" label="Close" tone="plain" onPress={onClose} />
-        </View>
-        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          {children}
-        </ScrollView>
+}) => {
+  const ios = Platform.OS === "ios";
+  const body = (
+    <View style={ios ? sheet.bodyIos : sheet.body}>
+      {ios ? <View style={sheet.grabber} /> : null}
+      <View style={sheet.head}>
+        <Text style={sheet.title} accessibilityRole="header">
+          {title}
+        </Text>
+        <IconButton icon="close" label="Close" onPress={onClose} size={36} />
       </View>
-    </KeyboardAvoidingView>
-  </Modal>
-);
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {children}
+      </ScrollView>
+    </View>
+  );
+  return ios ? (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: KARELA.color.bg }}>
+        <Backdrop />
+        {body}
+      </KeyboardAvoidingView>
+    </Modal>
+  ) : (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <KeyboardAvoidingView style={sheet.backdrop}>{body}</KeyboardAvoidingView>
+    </Modal>
+  );
+};
 
 /** Labelled text input in the sheet style. */
 export const Field = ({
@@ -71,14 +86,31 @@ export const sheet = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.7)" },
   body: {
     backgroundColor: KARELA.color.surface,
-    borderTopLeftRadius: KARELA.radius.xl,
-    borderTopRightRadius: KARELA.radius.xl,
+    borderTopLeftRadius: KARELA.corner.hero,
+    borderTopRightRadius: KARELA.corner.hero,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
     padding: KARELA.space.xl,
     paddingBottom: KARELA.space.xxxl,
     maxHeight: "90%",
   },
-  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  title: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.black },
+  bodyIos: { flex: 1, padding: KARELA.space.xl, paddingTop: KARELA.space.sm },
+  grabber: {
+    alignSelf: "center",
+    width: 36,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: KARELA.color.line,
+    marginBottom: KARELA.space.md,
+  },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: KARELA.space.sm,
+  },
+  title: { ...KARELA.text.title, color: KARELA.color.textPrimary },
   field: { marginTop: KARELA.space.md },
   fieldLabel: {
     color: KARELA.color.textMuted,
@@ -94,15 +126,16 @@ export const sheet = StyleSheet.create({
     marginTop: 6,
   },
   input: {
-    backgroundColor: KARELA.color.bg,
-    borderRadius: KARELA.radius.sm,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.control,
+    borderCurve: "continuous",
     paddingHorizontal: KARELA.space.md,
     minHeight: KARELA.tap,
     color: KARELA.color.textPrimary,
     fontSize: KARELA.size.body,
     fontFamily: KARELA.font.regular,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   error: {
     color: KARELA.color.danger,

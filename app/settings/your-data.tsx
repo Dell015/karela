@@ -10,7 +10,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
  * match what the code does today (checked 2026-10-08):
  *   - routes: services/database/sqlite (phone only); run_history and
  *     run_summaries hold no coordinates
- *   - Gemini: services/ai/aiService.ts and app/drawer/ai_coach.tsx prompts
+ *   - Gemini: services/ai/aiService.ts and app/ai_coach.tsx prompts
  *   - reports: civic_reports readable by signed-in users, civic-photos bucket public
  *   - squads/guilds: karela_public_member() in 11_squads.sql (name, username,
  *     photo, frame, level, streak); territory: services/territory.ts sends

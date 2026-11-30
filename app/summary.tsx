@@ -101,7 +101,7 @@ export default function SummaryScreen() {
           "Your run couldn't reach your account just now. It's kept on this phone and will be sent the next time you open Karela with a connection.",
         );
       }
-      router.replace("/drawer/dashboard");
+      router.dismissTo("/drawer/dashboard");
     } catch (error) {
       console.error("Finalize Error:", error);
       Alert.alert("Run not saved", "This run couldn't be saved on your phone. Try again.");
@@ -118,7 +118,7 @@ export default function SummaryScreen() {
           <Text style={styles.missingText}>
             This run isn&apos;t on this phone any more. If you saved it, it&apos;s already in your history.
           </Text>
-          <Button label="Back to home" block onPress={() => router.replace("/drawer/dashboard")} />
+          <Button label="Back to home" block onPress={() => router.dismissTo("/drawer/dashboard")} />
         </SafeAreaView>
       </Screen>
     );

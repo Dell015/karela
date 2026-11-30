@@ -211,6 +211,19 @@ export const formatClock = (totalSeconds: number): string => {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 
+/** Shortest workout worth saving. Shorter ones were usually a mistaken tap. */
+export const MIN_INDOOR_SECONDS = 60;
+
+/** For history and summaries: "45 s", "12 min", "1 h 5 min". The live timer uses formatClock. */
+export const durationText = (totalSeconds: number): string => {
+  const t = Math.max(0, Math.round(totalSeconds));
+  if (t < 60) return `${t} s`;
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  if (h === 0) return `${m} min`;
+  return m > 0 ? `${h} h ${m} min` : `${h} h`;
+};
+
 let syncing = false;
 
 /**

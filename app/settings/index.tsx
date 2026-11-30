@@ -273,7 +273,7 @@ export default function SettingsScreen() {
       <StatusBar barStyle="light-content" />
 
       <View style={styles.header}>
-        <IconButton icon="chevron-back" label="Back" onPress={() => router.replace("/drawer/dashboard")} />
+        <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/drawer/dashboard"))} />
         <Text style={styles.headerTitle}>Settings</Text>
         <View style={{ width: KARELA.tap }} />
       </View>

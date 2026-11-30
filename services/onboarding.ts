@@ -21,7 +21,7 @@
  */
 
 import { dayKey } from "./calendarData";
-import { addMission } from "./database/supabase/missions";
+import { addMission, getMissions } from "./database/supabase/missions";
 import { setStats } from "./database/supabase/profiles";
 
 export interface OnboardingDay {
@@ -140,9 +140,18 @@ export const assignOnboardingQuest = async (userId: string, stats: any): Promise
   const quest = ONBOARDING_ARC[day - 1];
   const todayKey = dayKey(new Date());
 
+  // An unfinished first-week quest carries over to today instead of adding
+  // another copy (this was the cause of the repeated "Day 1: First Step").
+  const open = await getMissions(userId, { status: "active" });
+  if (open.some((m: any) => Number(m.onboarding_day) === day)) {
+    await setStats(userId, { onboarding_last_assigned: todayKey });
+    return false;
+  }
+
   // onboarding_day lets the server pay the day's Gems and move to the next
   // day when it's claimed (supabase/15_server_rewards.sql, claim_mission).
-  await addMission(userId, {
+  try {
+    await addMission(userId, {
     title: `Day ${day}: ${quest.title}`,
     description: quest.description,
     target_value: quest.target_value,
@@ -153,6 +162,14 @@ export const assignOnboardingQuest = async (userId: string, stats: any): Promise
     created_at_key: todayKey,
     onboarding_day: day,
   });
+  } catch (e: any) {
+    // 23505: the database already has this day open (supabase/17_one_onboarding_quest.sql).
+    if (e?.code === "23505") {
+      await setStats(userId, { onboarding_last_assigned: todayKey });
+      return false;
+    }
+    throw e;
+  }
 
   await setStats(userId, { onboarding_last_assigned: todayKey });
   return true;

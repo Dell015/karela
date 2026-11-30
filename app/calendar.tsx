@@ -207,7 +207,7 @@ export default function CalendarScreen() {
         <Stack.Screen options={{ headerShown: false }} />
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.header}>
-            <IconButton icon="chevron-back" label="Back" onPress={() => router.replace("/drawer/dashboard")} />
+            <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/drawer/dashboard"))} />
             <Text style={styles.headerTitle}>Calendar</Text>
           </View>
 
@@ -355,7 +355,7 @@ export default function CalendarScreen() {
                       label="Start a run"
                       icon="play"
                       size="sm"
-                      onPress={() => router.push("/drawer/maps")}
+                      onPress={() => router.push("/run")}
                       style={{ marginTop: KARELA.space.md }}
                     />
                   )}

@@ -1,29 +1,43 @@
-import { getEffectiveStreak } from "@/services/streakService";
+import { DOCK_SPACE } from "@/components/DynamicDock";
+import {
+  Button,
+  Card,
+  Chip,
+  EmptyState,
+  ProgressBar,
+  RewardPop,
+  Screen,
+  Segmented,
+  Skeleton,
+  Tag,
+} from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
-import { Button, Chip, ScreenHeader } from "@/components/ui";
-import { Screen } from "@/components/ui/Screen";
+import { subscribeToMissions } from "@/services/database/supabase/missions";
 import { QuestEngine } from "@/services/engines/QuestEngine";
+import { getOnboardingProgress } from "@/services/onboarding";
 import { RpcError } from "@/services/rpc";
-import {
-    subscribeToMissions,
-} from "@/services/database/supabase/missions";
+import { getEffectiveStreak } from "@/services/streakService";
 import { KARELA } from "@/styles/designSystem";
-import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+const FREQS = [
+  { key: "daily", label: "Daily" },
+  { key: "weekly", label: "Weekly" },
+  { key: "monthly", label: "Monthly" },
+] as const;
+
+const PERIOD = { daily: "today", weekly: "this week", monthly: "this month", limited: "now" } as const;
+
+/** "0.8 / 1.9 km" for distance, plain numbers for everything else. */
+const progressText = (type: string, current: number, target: number) =>
+  type === "distance"
+    ? `${current.toFixed(1)} / ${target.toFixed(1)} km`
+    : `${Math.floor(current)} / ${Math.floor(target)}`;
 
 export default function QuestsScreen() {
   const { user, profile, syncProgression } = useAuth();
-  const router = useRouter();
 
   // --- FILTERS ---
   const [activeCategory, setActiveCategory] = useState<"solo" | "team">("solo");
@@ -33,34 +47,10 @@ export default function QuestsScreen() {
 
   const [missions, setMissions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isGenerating, setIsGenerating] = useState(false);
+  const [reward, setReward] = useState<{ id: string; xp: number; gems: number } | null>(null);
+  const insets = useSafeAreaInsets();
 
-  // --- AUTO-GENERATION ENGINE ---
-  const checkAndGenerateQuests = async () => {
-    if (!profile?.uid || !profile?.stats || isGenerating) return;
-
-    try {
-      setIsGenerating(true);
-
-      const result = await QuestEngine.generateQuests({
-        userId: profile.uid,
-        stats: profile.stats,
-        decayModel: null, // TODO: Load from GhostModelManager when available
-        runHistory: [],   // TODO: Load recent run history
-      });
-
-      if (result.errors.length > 0) {
-        console.warn("Quest generation errors:", result.errors);
-      }
-      if (result.generated.length > 0) {
-        console.log("Generated:", result.generated);
-      }
-    } catch (err: any) {
-      console.error("Quest Engine Error:", err);
-    } finally {
-      setIsGenerating(false);
-    }
-  };
+  // Quests are created only on Home (QuestEngine.generateQuests); this screen lists and claims.
 
   // --- REAL-TIME MISSION LISTENER ---
   useEffect(() => {
@@ -94,14 +84,6 @@ export default function QuestsScreen() {
     return () => unsubscribe();
   }, [user?.uid, activeCategory, activeFreq]);
 
-  // --- TRIGGER GENERATION ON LOAD ---
-  useEffect(() => {
-    if (profile?.uid) {
-      checkAndGenerateQuests();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile?.uid]);
-
   // --- CLAIM LOGIC ---
   const claimReward = async (mission: any) => {
     if (!user?.uid) return;
@@ -125,9 +107,7 @@ export default function QuestsScreen() {
         return;
       }
 
-      let message = `Quest complete. +${xpAwarded} XP.`;
-      if (gemsAwarded > 0) message += ` +${gemsAwarded} Gems.`;
-      Alert.alert("Reward claimed", message);
+      setReward({ id: mission.id, xp: xpAwarded, gems: gemsAwarded });
     } catch (e) {
       // The server's refusals are written for people; anything else is a connection problem.
       Alert.alert(
@@ -139,168 +119,132 @@ export default function QuestsScreen() {
     }
   };
 
+  const done = missions.filter((m) => Number(m.targetValue) > 0 && (m.currentValue || 0) >= Number(m.targetValue)).length;
+  const firstWeek = getOnboardingProgress(profile?.stats);
+
   return (
     <Screen>
-      <ScreenHeader
-        title="Quest Log"
-        subtitle={`@${profile?.username || "strider"}`}
-        onBack={() => router.back()}
-      />
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + KARELA.space.md }]}
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          Quests
+        </Text>
 
-      <View style={styles.categoryContainer}>
-        {(["solo", "team"] as const).map((cat) => (
-          <Chip
-            key={cat}
-            label={cat === "solo" ? "Solo" : "Team"}
-            selected={activeCategory === cat}
-            onPress={() => setActiveCategory(cat)}
-            style={styles.categoryTab}
-          />
-        ))}
-      </View>
+        <Segmented options={[...FREQS]} value={activeFreq as (typeof FREQS)[number]["key"]} onChange={setActiveFreq} />
 
-      <View style={styles.freqContainer}>
-        {(["daily", "weekly", "monthly"] as const).map((freq) => (
-          <Chip
-            key={freq}
-            label={freq.charAt(0).toUpperCase() + freq.slice(1)}
-            selected={activeFreq === freq}
-            onPress={() => setActiveFreq(freq)}
-          />
-        ))}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.list}>
-        {loading || isGenerating ? (
-          <ActivityIndicator color={KARELA.color.brand} style={{ marginTop: 50 }} />
-        ) : missions.length === 0 ? (
-          <View style={styles.emptyWrap}>
-            <Ionicons name="radio-outline" size={40} color={KARELA.color.textFaint} />
-            <Text style={styles.emptyText}>No quests yet</Text>
-            <Text style={styles.emptySub}>
-              Ani is picking your next quest.
-            </Text>
+        <View style={styles.subRow}>
+          <Text style={styles.count}>
+            {loading ? " " : missions.length === 0 ? "Nothing open" : `${done} of ${missions.length} done ${PERIOD[activeFreq]}`}
+          </Text>
+          <View style={styles.chips}>
+            {(["solo", "team"] as const).map((cat) => (
+              <Chip
+                key={cat}
+                label={cat === "solo" ? "Solo" : "Team"}
+                selected={activeCategory === cat}
+                onPress={() => setActiveCategory(cat)}
+              />
+            ))}
           </View>
+        </View>
+
+        {/* The first week: seven short quests, one a day, that carry over until done */}
+        {!firstWeek.isComplete && activeCategory === "solo" && activeFreq === "daily" ? (
+          <Card hero style={styles.week}>
+            <View style={styles.weekTop}>
+              <Text style={styles.weekTitle}>Your first week</Text>
+              <Text style={styles.weekDay}>
+                Day {firstWeek.currentDay} of {firstWeek.totalDays}
+              </Text>
+            </View>
+            <View style={styles.weekSegs}>
+              {Array.from({ length: firstWeek.totalDays }).map((_, i) => (
+                <ProgressBar key={i} value={i < firstWeek.completedDays ? 1 : 0} height={6} style={styles.weekSeg} />
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        {loading ? (
+          <View style={{ gap: KARELA.space.md }}>
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} height={120} radius={KARELA.corner.card} />
+            ))}
+          </View>
+        ) : missions.length === 0 ? (
+          <Card>
+            <EmptyState
+              icon="trophy-outline"
+              title="No quests right now"
+              body={activeCategory === "team" ? "Team quests come from your squad." : "New ones arrive with the next day, week or month."}
+            />
+          </Card>
         ) : (
           missions.map((item) => {
             const target = Number(item.targetValue) || 0;
-            const progress = target > 0 ? (item.currentValue || 0) / target : 0;
+            const current = Number(item.currentValue) || 0;
+            const progress = target > 0 ? current / target : 0;
             const isComplete = progress >= 1;
 
             return (
-              <View key={item.id} style={styles.card}>
+              <Card key={item.id} style={styles.card}>
                 <View style={styles.cardHeader}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.missionTitle}>{item.title}</Text>
-                    <Text style={styles.missionDesc}>{item.description}</Text>
-                  </View>
-                  <View style={styles.xpBadge}>
-                    <Text style={styles.xpText}>+{item.xpReward} XP</Text>
-                  </View>
+                  <Text style={styles.missionTitle}>{item.title}</Text>
+                  <Tag label={`+${item.xpReward} XP`} tone="reward" />
                 </View>
-
-                <View style={styles.progressContainer}>
-                  <View style={styles.track}>
-                    <LinearGradient
-                      colors={KARELA.gradient}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 0 }}
-                      style={[
-                        styles.fill,
-                        { width: `${Math.min(progress * 100, 100)}%` },
-                      ]}
-                    />
-                  </View>
-                  <Text style={styles.progressLabel}>
-                    {(item.currentValue || 0).toFixed(1)} / {item.targetValue} km
+                {item.description ? (
+                  <Text style={styles.missionDesc} numberOfLines={2}>
+                    {item.description}
                   </Text>
-                </View>
-
+                ) : null}
+                <ProgressBar value={progress} height={8} style={{ marginTop: KARELA.space.md }} />
+                <Text style={styles.progressLabel}>{progressText(item.type, current, target)}</Text>
                 {isComplete ? (
-                  <Button label="Claim reward" icon="gift-outline" block onPress={() => claimReward(item)} />
-                ) : (
-                  <View style={styles.lockedBtn}>
-                    <Text style={styles.lockedText}>In progress</Text>
-                  </View>
-                )}
-              </View>
+                  <Button
+                    label={`Claim ${item.xpReward} XP`}
+                    icon="gift-outline"
+                    block
+                    onPress={() => claimReward(item)}
+                    style={{ marginTop: KARELA.space.md }}
+                  />
+                ) : null}
+              </Card>
             );
           })
         )}
       </ScrollView>
+
+      {reward ? (
+        <RewardPop key={reward.id} title="Quest complete" xp={reward.xp} gems={reward.gems} onDone={() => setReward(null)} />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  categoryContainer: {
+  content: { paddingHorizontal: KARELA.space.xl, paddingBottom: DOCK_SPACE },
+  title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary, marginBottom: KARELA.space.lg },
+  subRow: {
     flexDirection: "row",
-    marginHorizontal: KARELA.space.xl,
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.md,
-    padding: 5,
-    marginBottom: KARELA.space.xl,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
-  },
-  categoryTab: { flex: 1, justifyContent: "center", borderWidth: 0 },
-  freqContainer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: KARELA.space.sm,
-    marginHorizontal: KARELA.space.xl,
-    marginBottom: KARELA.space.xl,
-  },
-  list: { paddingHorizontal: KARELA.space.xl, paddingBottom: 140 },
-  card: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
-    padding: KARELA.space.xl,
-    marginBottom: KARELA.space.lg,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
-  },
-  cardHeader: { flexDirection: "row", marginBottom: KARELA.space.lg, gap: KARELA.space.md },
-  missionTitle: { color: KARELA.color.textPrimary, fontSize: 17, fontFamily: KARELA.font.bold },
-  missionDesc: {
-    color: KARELA.color.textMuted,
-    fontSize: 13,
-    marginTop: 4,
-    fontFamily: KARELA.font.regular,
-    lineHeight: 18,
-  },
-  xpBadge: {
-    backgroundColor: "rgba(124, 242, 5, 0.1)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    alignSelf: "flex-start",
-  },
-  xpText: { color: KARELA.color.brand, fontFamily: KARELA.font.bold, fontSize: 11 },
-  progressContainer: { marginBottom: KARELA.space.xl },
-  track: {
-    height: 8,
-    backgroundColor: KARELA.color.surfaceSoft,
-    borderRadius: 4,
-    overflow: "hidden",
-    marginBottom: 8,
-  },
-  fill: { height: "100%", borderRadius: 4 },
-  progressLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.caption, fontFamily: KARELA.font.medium },
-  // A status, not a button: no pill, so it is never mistaken for one.
-  lockedBtn: {
-    paddingVertical: 14,
-    borderRadius: KARELA.radius.md,
     alignItems: "center",
-    backgroundColor: KARELA.color.surfaceSoft,
+    justifyContent: "space-between",
+    marginTop: KARELA.space.md,
+    marginBottom: KARELA.space.lg,
+    gap: KARELA.space.sm,
   },
-  lockedText: { color: KARELA.color.textMuted, fontFamily: KARELA.font.bold, fontSize: 13 },
-  emptyWrap: { alignItems: "center", marginTop: 100, gap: KARELA.space.md },
-  emptyText: {
-    color: KARELA.color.textSecondary,
-    textAlign: "center",
-    fontFamily: KARELA.font.bold,
-    fontSize: 15,
-  },
-  emptySub: { color: KARELA.color.textMuted, fontSize: 12, fontFamily: KARELA.font.regular },
+  count: { ...KARELA.text.callout, color: KARELA.color.textMuted, flex: 1 },
+  chips: { flexDirection: "row", gap: 6 },
+  week: { marginBottom: KARELA.space.lg },
+  weekTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" },
+  weekTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
+  weekDay: { ...KARELA.text.callout, color: KARELA.color.brand },
+  weekSegs: { flexDirection: "row", gap: 6, marginTop: KARELA.space.md },
+  weekSeg: { flex: 1, width: undefined },
+  card: { marginBottom: KARELA.space.md },
+  cardHeader: { flexDirection: "row", alignItems: "flex-start", gap: KARELA.space.md },
+  missionTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary, flex: 1 },
+  missionDesc: { ...KARELA.text.body, fontSize: 14, lineHeight: 19, color: KARELA.color.textMuted, marginTop: 4 },
+  progressLabel: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: 6 },
 });

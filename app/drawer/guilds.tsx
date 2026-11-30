@@ -12,7 +12,7 @@ import { errorMessage } from "@/services/rpc";
 import { getMySquad, SquadState } from "@/services/squads";
 import { getTerritories, TerritoryState } from "@/services/territory";
 import { KARELA } from "@/styles/designSystem";
-import { useFocusEffect, useNavigation } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -39,7 +39,6 @@ const TABS: { id: Tab; label: string; icon: KarelaIconName }[] = [
  * (supabase/11_squads.sql to 13_territory.sql).
  */
 export default function GuildsScreen() {
-  const navigation = useNavigation("/drawer");
   const { reloadProfile } = useAuth();
   const [tab, setTab] = useState<Tab>("squad");
   const [squad, setSquad] = useState<SquadState | null>(null);
@@ -94,7 +93,6 @@ export default function GuildsScreen() {
         <StatusBar barStyle="light-content" />
         <View style={styles.header}>
           <Text style={styles.title}>Squad and guild</Text>
-          <IconButton icon="menu" label="Open menu" onPress={() => (navigation as any).openDrawer()} />
         </View>
 
         <View style={styles.tabs} accessibilityRole="tablist">

@@ -18,8 +18,7 @@ import { getEffectiveStreak } from "@/services/streakService";
 import { KARELA } from "@/styles/designSystem";
 import { ProgressScreenUI as ui } from "@/styles/progressScreenStyle";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { Stack, useFocusEffect, useNavigation, useRouter } from "expo-router";
-import type { DrawerNavigationProp } from "expo-router/drawer";
+import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { ReactNode, useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 
@@ -36,7 +35,6 @@ export default function ProgressScreen() {
   const router = useRouter();
   const { profile } = useAuth();
   const buffs = useBuffs();
-  const navigation = useNavigation<DrawerNavigationProp<any>>();
   const level = Number(profile?.stats?.level || 1);
   // XP can read 1000+ for a moment before the level-up lands.
   const levelXP = Math.min(Math.max(0, Number(profile?.stats?.xp || 0)), 1000);
@@ -73,14 +71,14 @@ export default function ProgressScreen() {
   return (
     <Screen variant="aurora">
       <ScrollView style={ui.container} contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        <Stack.Screen options={{ gestureEnabled: false, headerShown: false }} />
+        <Stack.Screen options={{ headerShown: false }} />
 
         <View style={ui.header}>
-          <IconButton icon="chevron-back" label="Back" onPress={() => router.replace("/drawer/dashboard")} />
+          <IconButton icon="chevron-back" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/drawer/dashboard"))} />
           <Text style={ui.headerTitle}>
             {profile?.displayName || (profile?.username ? `@${profile.username}` : "Your progress")}
           </Text>
-          <IconButton icon="menu" label="Open menu" onPress={() => navigation.openDrawer()} />
+          <View style={{ width: 40 }} />
         </View>
 
         {/* Level and XP (from the account) */}
