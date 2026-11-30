@@ -10,7 +10,8 @@ import { KARELA } from "@/styles/designSystem";
 import { bayanihanMapStyle, ghostMapStyle } from "@/styles/ghostMapStyle";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Skeleton } from "@/components/ui/kit";
 import MapView, { Circle, MapPressEvent, Marker } from "react-native-maps";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -190,8 +191,7 @@ export default function TerritoryMapScreen() {
           </>
         ) : landmarks === null ? (
           <View style={s.loading}>
-            <ActivityIndicator color={KARELA.color.brand} />
-            <Text style={s.muted}>Loading landmarks…</Text>
+            <Skeleton height={14} width="50%" radius={7} />
           </View>
         ) : landmarks.length === 0 ? (
           <>
@@ -276,10 +276,11 @@ const s = StyleSheet.create({
     flex: 1,
     paddingVertical: KARELA.space.sm,
     paddingHorizontal: KARELA.space.md,
-    borderRadius: KARELA.radius.md,
-    backgroundColor: KARELA.color.surface,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
+    backgroundColor: "rgba(21,35,31,0.92)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   title: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   subtitle: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginTop: 2 },
@@ -291,12 +292,13 @@ const s = StyleSheet.create({
     paddingTop: KARELA.space.lg,
     paddingHorizontal: KARELA.space.lg,
     backgroundColor: KARELA.color.surface,
-    borderTopLeftRadius: KARELA.radius.lg,
-    borderTopRightRadius: KARELA.radius.lg,
-    borderTopWidth: 1,
-    borderColor: KARELA.color.line,
+    borderTopLeftRadius: KARELA.corner.hero,
+    borderTopRightRadius: KARELA.corner.hero,
+    borderCurve: "continuous",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
-  panelTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
+  panelTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
   muted: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, lineHeight: 18, marginTop: 4 },
   loading: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, paddingVertical: KARELA.space.sm },
   selectedHead: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
@@ -306,8 +308,8 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: KARELA.space.md,
     paddingVertical: KARELA.space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: KARELA.glass.edge,
   },
   swatch: { width: 22, height: 22, borderRadius: 11, borderWidth: 2 },
   legendName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },

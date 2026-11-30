@@ -157,30 +157,39 @@ const AnimatedTextInput = Animated.createAnimatedComponent(TextInput);
 
 export const AnimatedNumber = ({
   value,
+  from,
+  decimals = 0,
   style,
-  format = (n: number) => Math.round(n).toLocaleString(),
+  format,
 }: {
   value: number;
+  /** Count up from this on first show (e.g. 0 on the run summary). Default: no count on mount. */
+  from?: number;
+  /** Digits after the point, e.g. 2 for km. */
+  decimals?: number;
   style?: TextStyle | TextStyle[];
-  /** Runs on the UI thread: keep it simple (no closures over state). */
+  /** Text for screen readers and the first frame; defaults to the same format. */
   format?: (n: number) => string;
 }) => {
-  const n = useSharedValue(value);
+  const n = useSharedValue(from ?? value);
   useEffect(() => {
     n.value = withTiming(Number.isFinite(value) ? value : 0, countUp);
   }, [value, n]);
   const text = useDerivedValue(() => {
     "worklet";
     // Thousands separators by hand: regex literals aren't safe in worklets.
-    const v = Math.round(n.value);
-    const digits = String(Math.abs(v));
+    const fixed = Math.abs(n.value).toFixed(decimals);
+    const dot = fixed.indexOf(".");
+    const digits = dot >= 0 ? fixed.slice(0, dot) : fixed;
     let out = "";
     for (let i = 0; i < digits.length; i++) {
       if (i > 0 && (digits.length - i) % 3 === 0) out += ",";
       out += digits[i];
     }
-    return v < 0 ? "-" + out : out;
+    if (dot >= 0) out += fixed.slice(dot);
+    return n.value < 0 ? "-" + out : out;
   });
+  const label = format ? format(value) : value.toLocaleString("en-PH", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const props = useAnimatedProps(() => ({ text: text.value, defaultValue: text.value }) as any);
   return (
     <AnimatedTextInput
@@ -188,8 +197,8 @@ export const AnimatedNumber = ({
       underlineColorAndroid="transparent"
       style={[s.number, style]}
       animatedProps={props}
-      defaultValue={format(value)}
-      accessibilityLabel={format(value)}
+      defaultValue={label}
+      accessibilityLabel={label}
     />
   );
 };

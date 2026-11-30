@@ -64,7 +64,7 @@ export const MemberRow = ({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${name}${roleLabel ? `, ${roleLabel}` : ""}. Options`}
-      style={({ pressed }) => [s.row, last && s.last, pressed && { backgroundColor: KARELA.color.surfaceAlt }]}
+      style={({ pressed }) => [s.row, last && s.last, pressed && { backgroundColor: "rgba(255,255,255,0.06)" }]}
     >
       {body}
     </Pressable>
@@ -78,8 +78,9 @@ const s = StyleSheet.create({
     gap: KARELA.space.md,
     minHeight: 64,
     paddingVertical: KARELA.space.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    paddingHorizontal: KARELA.space.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: KARELA.glass.edge,
   },
   last: { borderBottomWidth: 0 },
   nameLine: { flexDirection: "row", alignItems: "center", gap: KARELA.space.xs },

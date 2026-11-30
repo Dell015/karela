@@ -1,5 +1,5 @@
-import { Button } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { RouteDraw } from "@/components/motion/RouteDraw";
+import { AnimatedNumber, Button, Card, Screen } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { KARELA } from "@/styles/designSystem";
 import { saveGhostRun } from "@/services/database/sqlite/database";
@@ -15,26 +15,20 @@ import {
   xpFor,
 } from "@/services/runMath";
 import { getRun, queueRun } from "@/services/runOutbox";
-import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
-import {
-    Alert,
-    Dimensions,
-    SafeAreaView,
-    StyleSheet,
-    Text,
-    View,
-} from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-const { width } = Dimensions.get("window");
 
 export default function SummaryScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user, profile, syncRuns } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
+  const [ghostSaved, setGhostSaved] = useState(false);
+  const insets = useSafeAreaInsets();
 
   // The run is read from the phone by its id (services/runOutbox.ts), so a
   // link can't hand this screen a distance. XP and calories are worked out
@@ -80,7 +74,7 @@ export default function SummaryScreen() {
         path_data: JSON.stringify(safePath),
       });
 
-      Alert.alert("Ghost saved", "Your ghost will learn from this run.");
+      setGhostSaved(true);
     } catch {
       Alert.alert("Ghost not saved", "This run couldn't be saved as a ghost. Try again.");
     }
@@ -112,173 +106,116 @@ export default function SummaryScreen() {
 
   if (!run) {
     return (
-      <Screen variant="energy">
-        <SafeAreaView style={[styles.container, styles.missing]}>
-          <Text style={styles.completeText}>Run not found</Text>
+      <Screen>
+        <View style={[styles.container, styles.missing, { paddingTop: insets.top }]}>
+          <Text style={styles.title}>Run not found</Text>
           <Text style={styles.missingText}>
             This run isn&apos;t on this phone any more. If you saved it, it&apos;s already in your history.
           </Text>
           <Button label="Back to home" block onPress={() => router.dismissTo("/drawer/dashboard")} />
-        </SafeAreaView>
+        </View>
       </Screen>
     );
   }
 
+  const when = new Date(run.startedAt).toLocaleString("en-PH", {
+    weekday: "long",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
-    <Screen variant="energy">
-    <View style={styles.container}>
-      <LinearGradient
-        colors={[KARELA.color.bg, KARELA.color.surface]}
-        style={StyleSheet.absoluteFill}
-      />
+    <Screen>
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + KARELA.space.lg, paddingBottom: insets.bottom + 180 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          Run complete
+        </Text>
+        <Text style={styles.when}>{when}</Text>
 
-      <SafeAreaView style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <Text style={styles.missionText}>Run complete</Text>
-          <Text style={styles.completeText}>Nice work</Text>
+        {/* The route draws itself, then the numbers roll in */}
+        {run.path && run.path.length > 1 ? (
+          <Card hero style={styles.routeCard}>
+            <RouteDraw path={run.path} />
+          </Card>
+        ) : null}
+
+        <View style={styles.bigRow} accessible accessibilityLabel={`${kmText(meters)} kilometres`}>
+          <AnimatedNumber value={Number(kmText(meters))} from={0} decimals={2} style={styles.big} />
+          <Text style={styles.bigUnit}>km</Text>
         </View>
 
-        <View style={styles.content}>
-          {/* Main XP Display */}
-          <View style={styles.xpCircleContainer}>
-            <LinearGradient colors={KARELA.gradients.brand} style={styles.xpCircle}>
-              <Text style={styles.xpAmount}>+{xp}</Text>
-              <Text style={styles.xpLabel}>XP earned</Text>
-            </LinearGradient>
-          </View>
-
-          {/* Stats */}
-          <View style={styles.statsGrid}>
-            <View style={styles.statTile} accessible accessibilityLabel={`Distance ${kmText(meters)} kilometres`}>
-              <Ionicons name="location-outline" size={24} color={KARELA.color.brand} />
-              <Text style={styles.tileValue}>{kmText(meters)} km</Text>
-              <Text style={styles.tileLabel}>Distance</Text>
+        <View style={styles.grid}>
+          <Card style={styles.tile}>
+            <Text style={styles.tileValue}>{clockText(seconds)}</Text>
+            <Text style={styles.tileLabel}>Time</Text>
+          </Card>
+          <Card style={styles.tile}>
+            <Text style={styles.tileValue}>{avgPace ? paceText(avgPace) : "--"}</Text>
+            <Text style={styles.tileLabel}>{avgPace && avgKmh ? `Avg pace /km, ${avgKmh.toFixed(1)} km/h` : "Avg pace /km"}</Text>
+          </Card>
+          <Card style={styles.tile}>
+            <Text style={styles.tileValue}>{kcal}</Text>
+            <Text style={styles.tileLabel}>Calories, est.</Text>
+          </Card>
+          <Card style={styles.tile}>
+            <View style={styles.xpRow}>
+              <Text style={[styles.tileValue, { color: KARELA.color.gold }]}>+</Text>
+              <AnimatedNumber value={xp} from={0} style={[styles.tileValue, { color: KARELA.color.gold }]} />
             </View>
-
-            <View style={styles.statTile} accessible accessibilityLabel={`Time ${clockText(seconds)}`}>
-              <Ionicons name="time-outline" size={24} color={KARELA.color.brand} />
-              <Text style={styles.tileValue}>{clockText(seconds)}</Text>
-              <Text style={styles.tileLabel}>Time</Text>
-            </View>
-
-            <View
-              style={styles.statTile}
-              accessible
-              accessibilityLabel={avgPace ? `Average pace ${paceText(avgPace)} per kilometre` : "Average pace not available"}
-            >
-              <Ionicons name="speedometer-outline" size={24} color={KARELA.color.brand} />
-              <Text style={styles.tileValue}>{avgPace ? `${paceText(avgPace)} /km` : "--"}</Text>
-              <Text style={styles.tileLabel}>
-                {avgPace && avgKmh ? `Avg pace, ${avgKmh.toFixed(1)} km/h` : "Avg pace"}
-              </Text>
-            </View>
-
-            <View style={styles.statTile} accessible accessibilityLabel={`About ${kcal} calories`}>
-              <Ionicons name="flame-outline" size={24} color={KARELA.color.brand} />
-              <Text style={styles.tileValue}>{kcal}</Text>
-              <Text style={styles.tileLabel}>Calories, est.</Text>
-            </View>
-          </View>
-          {!avgPace && (
-            <Text style={styles.paceNote}>Pace shows once a run is at least 100 m long.</Text>
-          )}
+            <Text style={styles.tileLabel}>XP, before streak bonus</Text>
+          </Card>
         </View>
+        {!avgPace && <Text style={styles.paceNote}>Pace shows once a run is at least 100 m long.</Text>}
+      </ScrollView>
 
-        {/* Action Buttons */}
-        <View style={styles.footer}>
-          <Button
-            label="Save as ghost"
-            variant="secondary"
-            icon="copy-outline"
-            block
-            onPress={handleSaveGhost}
-            style={styles.ghostButton}
-          />
-
-          <Button
-            label="Save and finish"
-            block
-            loading={isSaving}
-            onPress={handleFinalizeMission}
-          />
-        </View>
-      </SafeAreaView>
-    </View>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + KARELA.space.lg }]}>
+        <LinearGradient
+          colors={["rgba(12,22,19,0)", KARELA.color.bgBottom]}
+          locations={[0, 0.35]}
+          style={StyleSheet.absoluteFill}
+          pointerEvents="none"
+        />
+        <Button label="Save and finish" size="lg" block loading={isSaving} onPress={handleFinalizeMission} />
+        <Button
+          label={ghostSaved ? "Saved as your ghost" : "Save as ghost"}
+          variant="secondary"
+          icon={ghostSaved ? "checkmark" : "flash-outline"}
+          block
+          disabled={ghostSaved}
+          onPress={handleSaveGhost}
+        />
+      </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "transparent" },
-  header: { alignItems: "center", marginTop: KARELA.space.xxxl },
-  missionText: {
-    color: KARELA.color.brand,
-    fontSize: KARELA.size.body,
-    fontFamily: KARELA.font.medium,
-    letterSpacing: 4,
-  },
-  completeText: {
-    color: KARELA.color.textPrimary,
-    fontSize: 38,
-    fontFamily: KARELA.font.black,
-    fontStyle: "italic",
-  },
-
-  content: { flex: 1, justifyContent: "center", alignItems: "center" },
-
-  xpCircleContainer: {
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    padding: 10,
-    backgroundColor: "rgba(124, 242, 5, 0.1)",
-    justifyContent: "center",
-    alignItems: "center",
-    marginBottom: KARELA.space.xxxl,
-  },
-  xpCircle: {
-    width: 170,
-    height: 170,
-    borderRadius: 85,
-    justifyContent: "center",
-    alignItems: "center",
-    elevation: 20,
-    shadowColor: KARELA.color.brand,
-    shadowOpacity: 0.5,
-    shadowRadius: 15,
-  },
-  xpAmount: { fontSize: 48, fontFamily: KARELA.font.black, color: KARELA.color.textPrimary },
-  xpLabel: { fontSize: KARELA.size.label, fontFamily: KARELA.font.bold, color: KARELA.color.textPrimary, opacity: 0.7 },
-
-  statsGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "center",
+  container: { flex: 1 },
+  scroll: { paddingHorizontal: KARELA.space.xl },
+  title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary },
+  when: { ...KARELA.text.callout, color: KARELA.color.textMuted, marginTop: 2, marginBottom: KARELA.space.lg },
+  routeCard: { padding: KARELA.space.md },
+  bigRow: { flexDirection: "row", alignItems: "baseline", gap: 6, marginTop: KARELA.space.xl },
+  big: { ...KARELA.text.stat, fontSize: 64, lineHeight: 70, color: KARELA.color.textPrimary },
+  bigUnit: { ...KARELA.text.title, color: KARELA.color.textSecondary },
+  grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: KARELA.space.md, marginTop: KARELA.space.lg },
+  tile: { width: "48.5%" },
+  tileValue: { ...KARELA.text.statSm, color: KARELA.color.textPrimary },
+  tileLabel: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: 4 },
+  xpRow: { flexDirection: "row", alignItems: "center" },
+  paceNote: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: KARELA.space.sm },
+  footer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
     paddingHorizontal: KARELA.space.xl,
+    paddingTop: KARELA.space.md,
+    gap: KARELA.space.sm,
   },
-  statTile: {
-    width: width * 0.4,
-    backgroundColor: KARELA.color.surface,
-    margin: KARELA.space.sm,
-    padding: KARELA.space.xl,
-    borderRadius: KARELA.radius.lg,
-    borderWidth: 1,
-    borderColor: KARELA.color.surfaceSoft,
-    alignItems: "center",
-  },
-  tileValue: { color: KARELA.color.textPrimary, fontSize: KARELA.space.xl, fontFamily: KARELA.font.bold, marginTop: KARELA.space.sm },
-  tileLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.caption, fontFamily: KARELA.font.medium, marginTop: KARELA.space.xs, textAlign: "center" },
-  paceNote: { color: KARELA.color.textMuted, fontSize: KARELA.size.caption, fontFamily: KARELA.font.regular, marginTop: KARELA.space.sm },
-
-  footer: { padding: 30, width: "100%" },
   missing: { justifyContent: "center", alignItems: "center", padding: KARELA.space.xl, gap: KARELA.space.lg },
-  missingText: {
-    color: KARELA.color.textMuted,
-    fontSize: KARELA.size.body,
-    fontFamily: KARELA.font.regular,
-    textAlign: "center",
-  },
-  ghostButton: {
-    marginBottom: KARELA.space.md,
-  },
+  missingText: { ...KARELA.text.body, color: KARELA.color.textMuted, textAlign: "center" },
 });

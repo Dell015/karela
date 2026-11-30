@@ -3,6 +3,7 @@ import { clockText, kmText, paceText } from "@/services/runMath";
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Glass } from "@/components/ui/Glass";
 
 /**
  * The live panel during a run. Big numbers you can read at arm's length
@@ -19,8 +20,8 @@ export const gpsQuality = (accuracyM: number | null, hasFix: boolean): Gps => {
   return "weak";
 };
 
-const GPS_LABEL: Record<Gps, string> = { waiting: "Finding GPS", good: "GPS good", fair: "GPS fair", weak: "GPS weak" };
-const GPS_COLOR: Record<Gps, string> = {
+export const GPS_LABEL: Record<Gps, string> = { waiting: "Finding GPS", good: "GPS good", fair: "GPS fair", weak: "GPS weak" };
+export const GPS_COLOR: Record<Gps, string> = {
   waiting: KARELA.color.textMuted,
   good: KARELA.color.brand,
   fair: KARELA.color.gold,
@@ -67,7 +68,9 @@ export const RunHUD = ({
 
   return (
     <View style={[s.wrap, { top: insets.top + KARELA.space.sm }]} pointerEvents="none">
-      <View style={[s.card, paused && s.cardPaused]} accessible accessibilityLabel={a11y} accessibilityLiveRegion="none">
+      <View accessible accessibilityLabel={a11y} accessibilityLiveRegion="none">
+      <Glass live radius={KARELA.corner.hero} style={[s.card, paused && s.cardPaused]}>
+        {paused ? <Text style={s.pausedTag}>Paused</Text> : null}
         <View style={s.main}>
           <View style={{ flex: 1 }}>
             <Text style={s.bigValue} numberOfLines={1} adjustsFontSizeToFit>
@@ -115,6 +118,7 @@ export const RunHUD = ({
             <Text style={[s.statusText, { color: status.color }]}>{status.text}</Text>
           </View>
         )}
+      </Glass>
       </View>
     </View>
   );
@@ -123,16 +127,12 @@ export const RunHUD = ({
 const s = StyleSheet.create({
   wrap: { position: "absolute", left: KARELA.space.md, right: KARELA.space.md, zIndex: 1000 },
   card: {
-    backgroundColor: "rgba(17,24,19,0.94)", // KARELA.color.surface at 94%, so the map shows at the edges
-    borderRadius: KARELA.radius.lg,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
     paddingHorizontal: KARELA.space.lg,
     paddingTop: KARELA.space.md,
     paddingBottom: KARELA.space.md,
-    ...KARELA.glow.soft,
   },
-  cardPaused: { borderColor: KARELA.color.gold },
+  cardPaused: { borderColor: KARELA.color.gold, borderWidth: 1 },
+  pausedTag: { ...KARELA.text.caption, color: KARELA.color.gold, marginBottom: 2 },
   main: { flexDirection: "row", alignItems: "flex-end", gap: KARELA.space.md },
   mainRule: { width: 1, alignSelf: "stretch", backgroundColor: KARELA.color.line, marginVertical: 4 },
   bigValue: { color: KARELA.color.textPrimary, fontSize: 40, lineHeight: 46, fontFamily: KARELA.font.black, fontVariant: ["tabular-nums"] },
@@ -142,8 +142,8 @@ const s = StyleSheet.create({
     flexDirection: "row",
     marginTop: KARELA.space.md,
     paddingTop: KARELA.space.sm,
-    borderTopWidth: 1,
-    borderTopColor: KARELA.color.lineSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: KARELA.glass.edge,
   },
   subItem: { flex: 1 },
   subValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold, fontVariant: ["tabular-nums"] },
@@ -156,8 +156,8 @@ const s = StyleSheet.create({
     gap: KARELA.space.sm,
     marginTop: KARELA.space.sm,
     paddingTop: KARELA.space.sm,
-    borderTopWidth: 1,
-    borderTopColor: KARELA.color.lineSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: KARELA.glass.edge,
   },
   statusText: { flex: 1, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, lineHeight: 17 },
 });

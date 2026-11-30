@@ -4,7 +4,6 @@ import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   AppState,
   Platform,
@@ -15,10 +14,14 @@ import MapView, { Circle, Marker, Polyline, Region } from "react-native-maps";
 
 // Hooks & Services
 import { CivicHUD } from "@/components/CivicHUD";
-import { gpsQuality, RunHUD } from "@/components/run/RunHUD";
+import { GPS_COLOR, GPS_LABEL, gpsQuality, RunHUD } from "@/components/run/RunHUD";
 import { UserMarker } from "@/components/run/UserMarker";
 import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
 import { Button, IconButton } from "@/components/ui/Button";
+import { Glass } from "@/components/ui/Glass";
+import { Screen } from "@/components/ui/Screen";
+import { HoldButton } from "@/components/motion/HoldButton";
+import { Countdown } from "@/components/run/Countdown";
 import { NodeDetailModal } from "@/components/NodeDetailModal";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
@@ -179,16 +182,21 @@ export default function MapScreen() {
     setElapsedTime(0);
   };
 
+  // Start: ask for location first, then the 3-2-1 countdown, then the clock starts.
+  const [counting, setCounting] = useState(false);
   const handleStartRace = async () => {
     if (!user) return;
     const locationAllowed = await PermissionManager.requestLocation();
-    if (locationAllowed) {
-      resetRunClock();
-      runIdRef.current = startRun(user.uid);
-      startedAtRef.current = Date.now();
-      setPath([]);
-      setIsRacing(true);
-    }
+    if (locationAllowed) setCounting(true);
+  };
+  const beginRun = () => {
+    setCounting(false);
+    if (!user) return;
+    resetRunClock();
+    runIdRef.current = startRun(user.uid);
+    startedAtRef.current = Date.now();
+    setPath([]);
+    setIsRacing(true);
   };
 
   const togglePause = () => {
@@ -248,10 +256,8 @@ export default function MapScreen() {
       );
       return;
     }
-    Alert.alert("End this run?", `${kmText(physicalMeters)} km in ${clockText(currentElapsed())}.`, [
-      { text: "Keep going", style: "cancel" },
-      { text: "End run", onPress: finishRun },
-    ]);
+    // Holding the Finish button was the confirmation.
+    finishRun();
   };
 
   // --- FIXED GHOST LOGIC ---
@@ -604,21 +610,16 @@ export default function MapScreen() {
 
   if (!currentLocation) {
     return (
-      <View
-        style={[
-          styles.container,
-          {
-            justifyContent: "center",
-            alignItems: "center",
-            backgroundColor: KARELA.color.surface,
-          },
-        ]}
-      >
-        <ActivityIndicator size="large" color={KARELA.color.brand} />
-        <Text style={{ color: "white", marginTop: 10 }}>
-          Locating in Philippines...
-        </Text>
-      </View>
+      <Screen>
+        <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: KARELA.space.md, padding: KARELA.space.xl }}>
+          <Ionicons name="locate-outline" size={32} color={KARELA.color.brand} />
+          <Text style={{ ...KARELA.text.headline, color: KARELA.color.textPrimary }}>Finding your location</Text>
+          <Text style={{ ...KARELA.text.body, color: KARELA.color.textMuted, textAlign: "center" }}>
+            Step outside or near a window for a quicker GPS fix.
+          </Text>
+          <Button label="Close" variant="link" onPress={() => router.back()} />
+        </View>
+      </Screen>
     );
   }
 
@@ -676,8 +677,8 @@ export default function MapScreen() {
         {isGhostEnabled && activeGhostData.length > 1 && (
           <Polyline
             coordinates={activeGhostData}
-            strokeColor="rgba(255, 215, 0, 0.4)"
-            strokeColors={androidStrokeColors(activeGhostData.length, "rgba(255, 215, 0, 0.4)")}
+            strokeColor="rgba(0,245,212,0.55)"
+            strokeColors={androidStrokeColors(activeGhostData.length, "rgba(0,245,212,0.55)")}
             strokeWidth={4}
             lineCap="round"
             lineJoin="round"
@@ -701,9 +702,9 @@ export default function MapScreen() {
                 width: 24,
                 height: 24,
                 borderRadius: 12,
-                backgroundColor: KARELA.color.gold,
+                backgroundColor: KARELA.color.aqua,
                 borderWidth: 3,
-                borderColor: "white",
+                borderColor: KARELA.color.textPrimary,
                 elevation: 5, // Fix for Android clipping
                 shadowColor: "#000",
                 shadowOffset: { width: 0, height: 2 },
@@ -896,8 +897,8 @@ export default function MapScreen() {
       {!isRacing && !placing && (
         <>
           <IconButton
-            icon="chevron-back"
-            label="Back"
+            icon="chevron-down"
+            label="Close"
             onPress={() => router.back()}
             style={styles.backButton}
           />
@@ -912,7 +913,7 @@ export default function MapScreen() {
           <IconButton
             icon="flash"
             label={isGhostEnabled ? "Hide your ghost" : "Race your ghost"}
-            tone={isGhostEnabled ? "brand" : "surface"}
+            iconColor={isGhostEnabled ? KARELA.color.aqua : undefined}
             onPress={toggleGhost}
             style={[styles.rightButtonBase, styles.ghostButton]}
             accessibilityState={{ selected: isGhostEnabled }}
@@ -982,22 +983,33 @@ export default function MapScreen() {
           </View>
         ) : (
           isRacing ? (
-            <View style={styles.runControls}>
-              <Button
-                label={isPaused ? "Resume" : "Pause"}
-                variant={isPaused ? "primary" : "secondary"}
-                icon={isPaused ? "play" : "pause"}
-                onPress={togglePause}
-                style={{ flex: 1 }}
-                block
-              />
-              <Button label="End" variant="danger" icon="stop" onPress={handleStopRace} style={{ flex: 1 }} block />
-            </View>
+            isPaused ? (
+              <View style={styles.pausedControls}>
+                <Button label="Resume" icon="play" size="lg" onPress={togglePause} style={{ flex: 1 }} block />
+                <HoldButton label="Hold to finish" icon="stop" size={60} onComplete={handleStopRace} />
+              </View>
+            ) : (
+              <IconButton icon="pause" label="Pause" size={76} onPress={togglePause} />
+            )
           ) : (
-            <Button label="Start" icon="play" onPress={handleStartRace} style={[styles.actionButton, KARELA.glow.brand]} />
+            <Glass live radius={KARELA.corner.hero} style={styles.readySheet}>
+              <View style={styles.readyRow}>
+                <View style={[styles.readyDot, { backgroundColor: GPS_COLOR[gpsQuality(gpsAccuracy, !!currentLocation)] }]} />
+                <Text style={styles.readyText}>{GPS_LABEL[gpsQuality(gpsAccuracy, !!currentLocation)]}</Text>
+              </View>
+              {isGhostEnabled ? (
+                <View style={styles.readyRow}>
+                  <Ionicons name="flash" size={14} color={KARELA.color.aqua} />
+                  <Text style={styles.readyText}>Racing your ghost</Text>
+                </View>
+              ) : null}
+              <Button label="Start run" icon="play" size="lg" block onPress={handleStartRace} style={{ marginTop: KARELA.space.md }} />
+            </Glass>
           )
         )}
       </View>
+
+      {counting && <Countdown onDone={beginRun} />}
     </View>
   );
 }

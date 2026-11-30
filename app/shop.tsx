@@ -1,6 +1,6 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { Card, PressableScale, Screen, Skeleton } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { useBuffs } from "@/services/buffs";
 import { GAME_ART } from "@/services/gameArt";
@@ -31,7 +31,6 @@ import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { ReactNode, useCallback, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Pressable,
   RefreshControl,
@@ -157,12 +156,12 @@ export default function ShopScreen() {
   };
 
   return (
-    <Screen variant="energy">
-      <SafeAreaView style={styles.safeArea}>
+    <Screen>
+      <SafeAreaView style={styles.safeArea} edges={["top"]}>
         <StatusBar barStyle="light-content" />
         <View style={styles.header}>
           <View style={styles.wallet} accessible accessibilityLabel={`${gems} Gems, ${freezes} Streak Freezes`}>
-            <KarelaIcon name="gem" size={22} color={KARELA.vibrant.sky} />
+            <KarelaIcon name="gem" size={20} color={KARELA.color.gold} />
             <Text style={styles.walletNum}>{gems.toLocaleString()}</Text>
             <View style={styles.walletDivider} />
             <KarelaIcon name="freeze" size={20} color={KARELA.vibrant.neonTeal} />
@@ -183,12 +182,14 @@ export default function ShopScreen() {
           </Text>
 
           {/* Scout Pass: a whole-width band, not another card */}
-          <Pressable
+          <PressableScale
+            kind="card"
             onPress={() => router.push("/scout-pass")}
             accessibilityRole="button"
             accessibilityLabel={`Scout Pass, ${SEASON.name}, ${pesoText(SCOUT_PASS.pesos)} for ${SCOUT_PASS.days} days. Opens the pass.`}
-            style={({ pressed }) => [styles.pass, pressed && { opacity: 0.85 }]}
+            style={{ marginTop: KARELA.space.xl }}
           >
+          <Card hero style={styles.pass}>
             <KarelaIcon name="ticket" size={36} color={KARELA.vibrant.sky} />
             <View style={{ flex: 1 }}>
               <Text style={styles.passTitle}>Scout Pass, {SEASON.name}</Text>
@@ -198,7 +199,8 @@ export default function ShopScreen() {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={20} color={KARELA.color.textSecondary} />
-          </Pressable>
+          </Card>
+          </PressableScale>
 
           {/* Gem packs */}
           <View style={styles.section}>
@@ -208,12 +210,19 @@ export default function ShopScreen() {
                 Get Gems
               </Text>
             </View>
-            {GEM_PACKS.map((pack) => (
-              <PackRow key={pack.productId} pack={pack} onBuy={() => buyPack(pack)} />
-            ))}
+            <Card style={styles.list}>
+              {GEM_PACKS.map((pack, i) => (
+                <PackRow key={pack.productId} pack={pack} last={i === GEM_PACKS.length - 1} onBuy={() => buyPack(pack)} />
+              ))}
+            </Card>
           </View>
 
-          {!state && !loadError && <ActivityIndicator color={KARELA.color.brand} style={{ marginTop: 40 }} />}
+          {!state && !loadError && (
+            <View style={{ gap: KARELA.space.md, marginTop: KARELA.space.xxl }}>
+              <Skeleton height={180} radius={KARELA.corner.card} />
+              <Skeleton height={140} radius={KARELA.corner.card} />
+            </View>
+          )}
           {loadError && (
             <View style={styles.errorBox}>
               <Text style={styles.errorText}>{loadError}</Text>
@@ -224,14 +233,14 @@ export default function ShopScreen() {
           {state && (
             <>
               <Section icon="streak" title="Keep your streak">
-                {streakItems.map((item) => (
-                  <ItemRow key={item.id} item={item} status={statusOf(item)} busy={busy === item.id} onBuy={() => buy(item)} />
+                {streakItems.map((item, i) => (
+                  <ItemRow key={item.id} item={item} last={i === streakItems.length - 1} status={statusOf(item)} busy={busy === item.id} onBuy={() => buy(item)} />
                 ))}
               </Section>
 
               <Section icon="boost" title="Boosts">
-                {boostItems.map((item) => (
-                  <ItemRow key={item.id} item={item} status={statusOf(item)} busy={busy === item.id} onBuy={() => buy(item)} />
+                {boostItems.map((item, i) => (
+                  <ItemRow key={item.id} item={item} last={i === boostItems.length - 1} status={statusOf(item)} busy={busy === item.id} onBuy={() => buy(item)} />
                 ))}
               </Section>
 
@@ -292,7 +301,7 @@ const Section = ({ icon, title, children }: { icon: "streak" | "boost"; title: s
         {title}
       </Text>
     </View>
-    {children}
+    <Card style={styles.list}>{children}</Card>
   </View>
 );
 
@@ -300,14 +309,16 @@ const ItemRow = ({
   item,
   status,
   busy,
+  last,
   onBuy,
 }: {
   item: ShopItem;
+  last?: boolean;
   status: { text: string; blocked: boolean } | null;
   busy: boolean;
   onBuy: () => void;
 }) => (
-  <View style={styles.row}>
+  <View style={[styles.row, last && styles.rowLast]}>
     <Image source={GAME_ART[item.id]} style={styles.rowArt} contentFit="contain" accessibilityIgnoresInvertColors />
     <View style={{ flex: 1 }}>
       <Text style={styles.rowName}>{item.name}</Text>
@@ -323,10 +334,10 @@ const ItemRow = ({
       style={({ pressed }) => [styles.price, (busy || status?.blocked) && styles.priceOff, pressed && { opacity: 0.8 }]}
     >
       {busy ? (
-        <ActivityIndicator size="small" color={KARELA.color.onBright} />
+        <Text style={styles.priceText}>…</Text>
       ) : (
         <>
-          <KarelaIcon name="gem" size={16} color={KARELA.color.onBright} accent={KARELA.color.onBright} fillOpacity={0.15} />
+          <KarelaIcon name="gem" size={15} color={KARELA.color.gold} />
           <Text style={styles.priceText}>{item.price}</Text>
         </>
       )}
@@ -341,10 +352,10 @@ const packHint = (g: number) =>
   : g >= 300 ? "Enough for a trail or a frame"
   : "Enough for a Streak Freeze";
 
-const PackRow = ({ pack, onBuy }: { pack: GemPack; onBuy: () => void }) => (
-  <View style={styles.row}>
+const PackRow = ({ pack, last, onBuy }: { pack: GemPack; last?: boolean; onBuy: () => void }) => (
+  <View style={[styles.row, last && styles.rowLast]}>
     <View style={styles.packArt}>
-      <KarelaIcon name="gem" size={pack.gems >= 650 ? 40 : 32} color={KARELA.vibrant.sky} />
+      <KarelaIcon name="gem" size={pack.gems >= 650 ? 36 : 28} color={KARELA.color.gold} />
     </View>
     <View style={{ flex: 1 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: KARELA.space.sm }}>
@@ -357,9 +368,9 @@ const PackRow = ({ pack, onBuy }: { pack: GemPack; onBuy: () => void }) => (
       onPress={onBuy}
       accessibilityRole="button"
       accessibilityLabel={`Buy ${pack.gems} Gems for ${pack.pesos} pesos`}
-      style={({ pressed }) => [styles.price, pressed && { opacity: 0.8 }]}
+      style={({ pressed }) => [styles.price, styles.pricePeso, pressed && { opacity: 0.8 }]}
     >
-      <Text style={styles.priceText}>{pesoText(pack.pesos)}</Text>
+      <Text style={[styles.priceText, styles.pricePesoText]}>{pesoText(pack.pesos)}</Text>
     </Pressable>
   </View>
 );
@@ -405,7 +416,7 @@ const CosmeticTile = ({
       <Text style={styles.tileOwned}>Wear</Text>
     ) : (
       <View style={styles.tilePrice}>
-        <KarelaIcon name="gem" size={13} color={KARELA.vibrant.sky} />
+        <KarelaIcon name="gem" size={13} color={KARELA.color.gold} />
         <Text style={styles.tilePriceText}>{price}</Text>
       </View>
     )}
@@ -426,17 +437,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: KARELA.space.sm,
-    backgroundColor: KARELA.color.surface,
+    backgroundColor: KARELA.glass.fill,
     borderRadius: KARELA.radius.pill,
+    borderCurve: "continuous",
     paddingHorizontal: KARELA.space.lg,
     minHeight: 40,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   walletNum: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   walletDivider: { width: 1, height: 18, backgroundColor: KARELA.color.line, marginHorizontal: KARELA.space.xs },
   scroll: { paddingHorizontal: KARELA.space.xl, paddingBottom: 140 },
-  title: { color: KARELA.color.textPrimary, fontSize: KARELA.size.display, fontFamily: KARELA.font.black, marginTop: KARELA.space.sm },
+  title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary, marginTop: KARELA.space.sm },
   lead: {
     color: KARELA.color.textSecondary,
     fontSize: KARELA.size.body,
@@ -448,9 +460,10 @@ const styles = StyleSheet.create({
   errorBox: { marginTop: KARELA.space.xxl, gap: KARELA.space.md, alignItems: "flex-start" },
   errorText: { color: KARELA.color.textSecondary, fontSize: KARELA.size.body, fontFamily: KARELA.font.regular, lineHeight: 22 },
 
-  section: { marginTop: KARELA.space.xxl },
+  section: { marginTop: KARELA.space.xl },
+  list: { paddingVertical: 0, paddingHorizontal: KARELA.space.lg },
   sectionHead: { flexDirection: "row", alignItems: "center", gap: KARELA.space.sm, marginBottom: KARELA.space.sm },
-  sectionTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
+  sectionTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
 
   // Rows separated by rules, not boxed cards.
   row: {
@@ -458,24 +471,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: KARELA.space.md,
     paddingVertical: KARELA.space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: KARELA.glass.edge,
   },
+  rowLast: { borderBottomWidth: 0 },
   rowArt: { width: 64, height: 64 },
   packArt: { width: 64, height: 64, alignItems: "center", justifyContent: "center" },
   packNote: { color: KARELA.color.gold, fontSize: KARELA.size.caption, fontFamily: KARELA.font.medium },
 
-  pass: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: KARELA.space.md,
-    marginTop: KARELA.space.xl,
-    paddingVertical: KARELA.space.lg,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: KARELA.vibrant.sky,
-  },
-  passTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
+  pass: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
+  passTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
   passBody: { color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, lineHeight: 18, marginTop: 2 },
   rowName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   rowDesc: {
@@ -496,10 +501,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: KARELA.space.md,
     justifyContent: "center",
     borderRadius: KARELA.radius.pill,
-    backgroundColor: KARELA.color.brand,
+    borderCurve: "continuous",
+    backgroundColor: "rgba(255,214,10,0.14)",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: "rgba(255,214,10,0.35)",
   },
-  priceOff: { backgroundColor: KARELA.color.surfaceSoft },
-  priceText: { color: KARELA.color.onBright, fontSize: KARELA.size.body, fontFamily: KARELA.font.black },
+  priceOff: { backgroundColor: KARELA.glass.fill, borderColor: KARELA.glass.edge },
+  priceText: { color: KARELA.color.gold, fontSize: KARELA.size.body, fontFamily: KARELA.font.black },
+  pricePeso: { backgroundColor: "rgba(0,245,212,0.14)", borderColor: "rgba(0,245,212,0.32)" },
+  pricePesoText: { color: KARELA.color.aqua },
 
   tiles: { gap: KARELA.space.md, paddingRight: KARELA.space.xl },
   tile: {
@@ -507,12 +517,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: KARELA.space.md,
     paddingHorizontal: KARELA.space.sm,
-    borderRadius: KARELA.radius.md,
-    backgroundColor: KARELA.color.surface,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
+    backgroundColor: KARELA.glass.fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
-  tileWorn: { borderColor: KARELA.color.brand, backgroundColor: KARELA.color.surfaceAlt },
+  tileWorn: { borderColor: KARELA.color.brand, borderWidth: 1.5, backgroundColor: "rgba(124,242,5,0.08)" },
   tileArt: { width: 72, height: 72 },
   tileDefault: { justifyContent: "center", alignItems: "center" },
   tileDefaultDot: { width: 40, height: 6, borderRadius: 3, backgroundColor: KARELA.color.brand },
@@ -520,7 +531,7 @@ const styles = StyleSheet.create({
   tileWornText: { color: KARELA.color.brand, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, marginTop: 2 },
   tileOwned: { color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, marginTop: 2 },
   tilePrice: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 2 },
-  tilePriceText: { color: KARELA.vibrant.sky, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold },
+  tilePriceText: { color: KARELA.color.gold, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold },
   tileNote: { color: KARELA.color.gold, fontSize: KARELA.size.caption, fontFamily: KARELA.font.medium, marginTop: 2 },
 
   footnote: {
