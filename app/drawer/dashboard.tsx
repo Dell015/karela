@@ -1,6 +1,7 @@
 import AniView from "@/components/AniModel";
 import { DOCK_SPACE } from "@/components/DynamicDock";
 import { PlayerCard } from "@/components/PlayerCard";
+import { HomeMapCard } from "@/components/HomeMapCard";
 import { TodayCard } from "@/components/TodayCard";
 import {
   Button,
@@ -85,10 +86,13 @@ export default function Dashboard() {
     status: process.env.EXPO_PUBLIC_WEATHER_API_KEY ? "loading" : "unavailable",
   });
 
-  // Tuguegarao by coordinates, so the lookup can't match another place.
+  // Weather where the user is. Until GPS answers, Tuguegarao (the pilot city).
+  // Coordinates are rounded to 2 decimals (about 1 km) before they leave the
+  // phone: enough for weather, not enough to pinpoint a home.
   const TUGUEGARAO = { lat: 17.6132, lon: 121.727 };
   const weatherAt = useRef(0);
-  const fetchWeather = async () => {
+  const weatherFromGps = useRef(false);
+  const fetchWeather = async (where: { lat: number; lon: number }, fromGps: boolean) => {
     const API_KEY = process.env.EXPO_PUBLIC_WEATHER_API_KEY;
     if (!API_KEY) {
       console.warn("Weather: EXPO_PUBLIC_WEATHER_API_KEY is not set");
@@ -96,15 +100,18 @@ export default function Dashboard() {
       return;
     }
     try {
-      const url = `https://api.openweathermap.org/data/2.5/weather?lat=${TUGUEGARAO.lat}&lon=${TUGUEGARAO.lon}&units=metric&appid=${API_KEY}`;
+      const lat = where.lat.toFixed(2);
+      const lon = where.lon.toFixed(2);
+      const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`;
       const response = await fetch(url);
       const data = await response.json();
       if (Number(data.cod) === 200 && data.main) {
         weatherAt.current = Date.now();
+        weatherFromGps.current = fromGps;
         setWeather({
           temp: Math.round(data.main.temp),
           desc: data.weather[0].description,
-          city: data.name || "Tuguegarao",
+          city: data.name || (fromGps ? "your area" : "Tuguegarao"),
           icon: data.weather[0].icon,
           tier: getWeatherTier(data),
           status: "ok",
@@ -120,11 +127,18 @@ export default function Dashboard() {
     }
   };
 
-  // Load when Home is shown, and again if the last reading is over 30 minutes old.
+  // Load when Home is shown, again when GPS first answers, and again if the
+  // last reading is over 30 minutes old.
+  const hasFix = !!currentLocation?.latitude;
   useEffect(() => {
-    if (isFocused && Date.now() - weatherAt.current > 30 * 60 * 1000) fetchWeather();
+    if (!isFocused) return;
+    const stale = Date.now() - weatherAt.current > 30 * 60 * 1000;
+    const upgrade = hasFix && !weatherFromGps.current;
+    if (!stale && !upgrade) return;
+    if (hasFix) fetchWeather({ lat: currentLocation!.latitude, lon: currentLocation!.longitude }, true);
+    else fetchWeather(TUGUEGARAO, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFocused]);
+  }, [isFocused, hasFix]);
 
   useEffect(() => {
     if (!profile?.uid) return;
@@ -233,6 +247,12 @@ export default function Dashboard() {
           freezes={Number(profile?.stats?.streak_freeze_count || 0)}
           onPress={() => router.push("/progress")}
           onGemsPress={() => router.push("/shop")}
+        />
+
+        <HomeMapCard
+          location={hasFix ? { latitude: currentLocation!.latitude, longitude: currentLocation!.longitude } : null}
+          weather={weather}
+          onPress={() => router.push("/run")}
         />
 
         <TodayCard
