@@ -1,3 +1,4 @@
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Location from 'expo-location';
 import { Alert, Linking } from 'react-native';
 
@@ -9,6 +10,11 @@ export const PermissionManager = {
             PermissionManager.showDeniedAlert(); 
             return false;
         }
+
+        // Expo Go can't ask for background location (its own Info.plist lacks
+        // the keys), so skip the request there; the real build has them
+        // (app.config.js). Foreground GPS is enough to track a run.
+        if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return true;
 
         try {
             // Background is what keeps the "Ghost" running when the screen is OFF.
@@ -41,4 +47,4 @@ export const PermissionManager = {
         const { status } = await Location.getForegroundPermissionsAsync();
         return status === 'granted';
     }
-}
+}
