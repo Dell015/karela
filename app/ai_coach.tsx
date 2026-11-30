@@ -2,9 +2,8 @@ import { Chip, IconButton } from "@/components/ui/Button";
 import { KARELA } from "@/styles/designSystem";
 import { Screen } from "@/components/ui/Screen";
 import { Stack, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
     Alert,
     KeyboardAvoidingView,
     Platform,
@@ -19,6 +18,7 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { GEMINI_MODEL } from "@/services/ai/aiService";
 import { ANI_DISCLOSURE, ANI_RULES } from "@/services/ai/aniPersona";
+import { TypingDots } from "@/components/motion/TypingDots";
 import { demoReply, hasDemoReply } from "@/services/ai/demoReplies";
 import { getProfile } from "@/services/database/supabase/profiles";
 import { getRecentRunMemories } from "@/services/database/supabase/runService";
@@ -44,7 +44,7 @@ export default function AiCoach() {
   const router = useRouter();
   const { user } = useAuth();
   const [userProfile, setUserProfile] = useState<any>(null);
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const [inputText, setInputText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -263,7 +263,7 @@ export default function AiCoach() {
                     <View style={styles.aiBubble}>
                       {msg.isAnalysis && (
                         <Text style={styles.aiHeader}>
-                          STAMINA AUDIT COMPLETE
+                          Stamina check
                         </Text>
                       )}
                       <Text style={styles.msgText}>{msg.text}</Text>
@@ -274,7 +274,7 @@ export default function AiCoach() {
               {isTyping && (
                 <View style={[styles.bubbleWrapper, styles.aiWrapper]}>
                   <View style={styles.aiBubble}>
-                    <ActivityIndicator size="small" color={KARELA.color.brand} />
+                    <TypingDots />
                   </View>
                 </View>
               )}
@@ -349,31 +349,33 @@ const styles = StyleSheet.create({
   chip: {
     flexDirection: "row",
     alignItems: "center",
-    borderWidth: 1,
-    borderColor: KARELA.color.textFaint,
-    borderRadius: KARELA.radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
+    borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
     paddingVertical: 10,
     paddingHorizontal: KARELA.space.lg,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: KARELA.glass.fill,
   },
   chipText: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.medium },
   chatContainer: { gap: 10, paddingBottom: KARELA.space.xl },
   bubbleWrapper: { maxWidth: "85%", marginVertical: KARELA.space.xs },
   userWrapper: { alignSelf: "flex-end" },
   aiWrapper: { alignSelf: "flex-start" },
-  userBubble: { padding: KARELA.space.lg, borderRadius: KARELA.radius.lg, borderBottomRightRadius: KARELA.space.xs, backgroundColor: "rgba(124, 242, 5, 0.2)" },
+  userBubble: { padding: KARELA.space.lg, borderRadius: KARELA.corner.card,
+    borderCurve: "continuous", borderBottomRightRadius: KARELA.space.xs, backgroundColor: "rgba(0,245,212,0.16)", borderWidth: StyleSheet.hairlineWidth, borderColor: "rgba(0,245,212,0.3)" },
   aiBubble: {
-    backgroundColor: KARELA.color.surface,
+    backgroundColor: KARELA.glass.fill,
     padding: KARELA.space.lg,
-    borderRadius: KARELA.radius.lg,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     borderBottomLeftRadius: KARELA.space.xs,
-    borderLeftWidth: 2,
-    borderLeftColor: KARELA.color.brand,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   aiHeader: {
     color: KARELA.color.brand,
     fontSize: KARELA.size.caption,
-    letterSpacing: 1,
     marginBottom: KARELA.space.xs,
     fontFamily: KARELA.font.bold,
   },
@@ -393,12 +395,13 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 50,
-    borderWidth: 1,
-    borderColor: KARELA.color.surfaceSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
     borderRadius: 25,
+    borderCurve: "continuous",
     paddingHorizontal: KARELA.space.xl,
     color: KARELA.color.textPrimary,
-    backgroundColor: "rgba(0,0,0,0.8)",
+    backgroundColor: KARELA.color.surfaceAlt,
     fontFamily: KARELA.font.regular,
   },
   sendBtn: {
@@ -411,7 +414,8 @@ const styles = StyleSheet.create({
   refreshBtn: {
     width: 40,
     height: 40,
-    borderRadius: KARELA.radius.lg,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     backgroundColor: "rgba(124, 242, 5, 0.1)",
     justifyContent: "center",
     alignItems: "center",

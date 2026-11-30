@@ -1,7 +1,7 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { getEffectiveStreak } from "@/services/streakService";
 import { Button, IconButton } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { Screen, Segmented, Skeleton } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import {
   buildMonthGrid,
@@ -18,22 +18,18 @@ import {
 import { getStreakTier } from "@/services/streakMultiplier";
 import { KARELA } from "@/styles/designSystem";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { Stack, router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   useWindowDimensions,
 } from "react-native";
 import Animated, {
   useAnimatedProps,
-  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withTiming,
@@ -61,7 +57,7 @@ const DayRing = ({ filled, size, label, isToday }: { filled: boolean; size: numb
   return (
     <View style={{ width: size, height: size, justifyContent: "center", alignItems: "center" }}>
       <Svg width={size} height={size} style={{ transform: [{ rotate: "-90deg" }] }}>
-        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={KARELA.color.surfaceSoft} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={radius} stroke={KARELA.color.line} strokeWidth={stroke} fill="none" />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -86,11 +82,11 @@ const Totals = ({ t }: { t: ReturnType<typeof sumDays> }) => (
   <View style={styles.totalsRow}>
     <View style={styles.totalItem}>
       <Text style={styles.totalValue}>{formatKm(t.distanceM)}</Text>
-      <Text style={styles.totalLabel}>DISTANCE</Text>
+      <Text style={styles.totalLabel}>Distance</Text>
     </View>
     <View style={styles.totalItem}>
       <Text style={styles.totalValue}>{formatDuration(t.durationS)}</Text>
-      <Text style={styles.totalLabel}>TIME</Text>
+      <Text style={styles.totalLabel}>Time</Text>
     </View>
     <View style={styles.totalItem}>
       <Text style={styles.totalValue}>{t.xp}</Text>
@@ -159,17 +155,7 @@ export default function CalendarScreen() {
   const monthCells = useMemo(() => buildMonthGrid(month.y, month.m), [month.y, month.m]);
   const isCurrentMonth = month.y === today.getFullYear() && month.m === today.getMonth();
 
-  // Sliding pill under the selected tab (motion that answers a tap).
-  const reduceMotion = useReducedMotion();
-  const slide = useSharedValue(VIEWS.indexOf(view));
-  const pillStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: slide.value * ((width - 62) / 3) }],
-  }));
-  const pickView = (v: View_) => {
-    setView(v);
-    const i = VIEWS.indexOf(v);
-    slide.value = reduceMotion ? i : withTiming(i, { duration: 250 });
-  };
+  const pickView = (v: View_) => setView(v);
 
   const changeMonth = (delta: number) => {
     const d = new Date(month.y, month.m + delta, 1);
@@ -225,27 +211,12 @@ export default function CalendarScreen() {
               : "You are at the 3.0x cap."}
           </Text>
 
-          <View style={styles.tabContainer}>
-            <Animated.View style={[styles.animatedPill, pillStyle]}>
-              <LinearGradient colors={KARELA.gradients.brand} style={StyleSheet.absoluteFill} />
-            </Animated.View>
-            {VIEWS.map((v) => (
-              <TouchableOpacity
-                key={v}
-                style={styles.tabButton}
-                onPress={() => pickView(v)}
-                activeOpacity={1}
-                accessibilityRole="button"
-                accessibilityLabel={`${v} view`}
-                accessibilityState={{ selected: view === v }}
-              >
-                <Text style={[styles.tabText, { color: view === v ? KARELA.color.onBright : KARELA.color.textMuted }]}>{v}</Text>
-              </TouchableOpacity>
-            ))}
+          <View style={{ marginBottom: KARELA.space.xl }}>
+            <Segmented options={VIEWS.map((v) => ({ key: v, label: v }))} value={view} onChange={pickView} />
           </View>
 
           {runs === null ? (
-            <ActivityIndicator color={KARELA.color.brand} style={{ marginVertical: 40 }} />
+            <Skeleton height={260} radius={KARELA.corner.card} style={{ marginBottom: KARELA.space.xl }} />
           ) : failed ? (
             <View style={styles.card}>
               <Text style={styles.emptyTitle}>Couldn&apos;t load your runs</Text>
@@ -378,10 +349,10 @@ export default function CalendarScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "transparent" },
-  scrollContent: { padding: 25 },
+  scrollContent: { paddingHorizontal: KARELA.space.xl, paddingTop: KARELA.space.md, paddingBottom: KARELA.space.xxxl },
   center: { justifyContent: "center", alignItems: "center" },
   header: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, marginBottom: KARELA.space.xl },
-  headerTitle: { flex: 1, fontSize: KARELA.size.display, fontFamily: KARELA.font.bold, color: KARELA.color.textPrimary },
+  headerTitle: { flex: 1, ...KARELA.text.largeTitle, color: KARELA.color.textPrimary },
 
   streakRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.sm },
   streakText: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
@@ -396,24 +367,26 @@ const styles = StyleSheet.create({
 
   tabContainer: {
     flexDirection: "row",
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     padding: 6,
     marginBottom: KARELA.space.xl,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   animatedPill: { position: "absolute", top: 6, left: 6, bottom: 6, borderRadius: KARELA.radius.pill, overflow: "hidden", width: "31%" },
   tabButton: { flex: 1, minHeight: KARELA.tap, alignItems: "center", justifyContent: "center", zIndex: 1 },
   tabText: { fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
 
   card: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     padding: KARELA.space.xl,
     marginBottom: KARELA.space.xl,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   cardTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.medium, marginBottom: KARELA.space.lg },
 

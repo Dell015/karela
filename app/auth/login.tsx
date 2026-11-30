@@ -52,7 +52,7 @@ export default function Login() {
   };
 
   return (
-    <Screen variant="default">
+    <Screen>
       <Stack.Screen options={{ headerShown: false }} />
 
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
@@ -66,8 +66,8 @@ export default function Login() {
               accessibilityRole="image"
               accessibilityLabel="Karela"
             />
-            <Text style={styles.title}>Welcome Back</Text>
-            <Text style={styles.subtitle}>Log in to continue your missions.</Text>
+            <Text style={styles.title} accessibilityRole="header">Log in</Text>
+            <Text style={styles.subtitle}>Pick up where you left off.</Text>
           </View>
 
           <View style={styles.form}>
@@ -75,7 +75,7 @@ export default function Login() {
               <TextInput
                 style={styles.input}
                 placeholder="Email"
-                placeholderTextColor="rgba(255, 255, 255, 0.5)"
+                placeholderTextColor={KARELA.color.textFaint}
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -91,7 +91,7 @@ export default function Login() {
               <TextInput
                 style={styles.input}
                 placeholder="Password"
-                placeholderTextColor="rgba(255, 255, 255, 0.5)"
+                placeholderTextColor={KARELA.color.textFaint}
                 secureTextEntry
                 value={password}
                 onChangeText={setPassword}
@@ -102,7 +102,7 @@ export default function Login() {
               />
             </View>
 
-            <Button label="Log in" block loading={loading} onPress={handleLogin} style={styles.loginBtn} />
+            <Button label="Log in" size="lg" block loading={loading} onPress={handleLogin} style={styles.loginBtn} />
           </View>
 
           <View style={styles.footer}>
@@ -119,12 +119,19 @@ const styles = StyleSheet.create({
   scrollContent: { padding: 24, paddingTop: 100 },
   header: { alignItems: "center", marginBottom: KARELA.space.xxxl },
   logo: { width: 80, height: 80, marginBottom: KARELA.space.xl, tintColor: KARELA.color.brand },
-  title: { fontSize: KARELA.size.display, fontFamily: KARELA.font.bold, color: KARELA.color.textPrimary },
-  subtitle: { color: "rgba(255,255,255,0.6)", marginTop: 10, fontFamily: KARELA.font.regular },
-  form: { gap: KARELA.space.xl },
-  inputContainer: { borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.3)" },
-  input: { color: KARELA.color.textPrimary, paddingVertical: KARELA.space.md, fontSize: 16, fontFamily: KARELA.font.regular },
-  loginBtn: { marginTop: KARELA.space.xl },
+  title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary },
+  subtitle: { ...KARELA.text.body, color: KARELA.color.textMuted, marginTop: KARELA.space.sm },
+  form: { gap: KARELA.space.md },
+  inputContainer: {
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.control,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
+    paddingHorizontal: KARELA.space.lg,
+  },
+  input: { color: KARELA.color.textPrimary, minHeight: 52, fontSize: 16, fontFamily: KARELA.font.regular },
+  loginBtn: { marginTop: KARELA.space.lg },
   footer: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: KARELA.space.xs, marginTop: KARELA.space.xxxl },
   footerText: { color: KARELA.color.textMuted, fontFamily: KARELA.font.regular },
 });

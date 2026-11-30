@@ -3,7 +3,7 @@ import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { RunHistory } from "@/components/RunHistory";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, Chip, IconButton } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { ProgressBar, Screen, Skeleton } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { useBuffs } from "@/services/buffs";
 import { formatDuration, getRunsSince, lastNDays, RunRow } from "@/services/calendarData";
@@ -20,7 +20,7 @@ import { ProgressScreenUI as ui } from "@/styles/progressScreenStyle";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { ReactNode, useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 
 const PERIODS = [
   { days: 1, label: "Today" },
@@ -88,9 +88,7 @@ export default function ProgressScreen() {
           <Text style={ui.xpText}>
             {levelXP.toLocaleString()} / 1,000 XP, {(1000 - levelXP).toLocaleString()} to level {level + 1}
           </Text>
-          <View style={ui.xpTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 1000, now: levelXP }}>
-            <View style={[ui.xpFill, { width: `${levelXP / 10}%` }]} />
-          </View>
+          <ProgressBar value={levelXP / 1000} height={8} style={{ marginTop: KARELA.space.sm }} />
         </View>
 
         {/* Period totals */}
@@ -102,7 +100,7 @@ export default function ProgressScreen() {
           </View>
 
           {!stats ? (
-            <ActivityIndicator color={KARELA.color.brand} style={{ marginVertical: 30 }} />
+            <Skeleton height={150} radius={KARELA.corner.card} />
           ) : (
             <View style={ui.statsGrid}>
               <View style={[ui.statCard, ui.bigCard]} accessible accessibilityLabel={`Distance: ${formatKmValue(stats.totalKm)} kilometres`}>
@@ -139,7 +137,7 @@ export default function ProgressScreen() {
           </View>
           <View style={ui.chartCard}>
             {!month ? (
-              <ActivityIndicator color={KARELA.color.brand} style={{ marginVertical: 50 }} />
+              <Skeleton height={140} radius={KARELA.corner.control} />
             ) : month.runs === 0 ? (
               <Text style={ui.empty}>
                 {failed
