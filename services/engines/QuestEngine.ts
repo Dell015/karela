@@ -31,7 +31,7 @@ import {
 } from "../onboarding";
 import { getStreakMultiplier } from "../streakMultiplier";
 import { getEffectiveStreak } from "../streakService";
-import { DecayModel } from "./AdaptiveGhostEngine";
+import { DecayModel, predictPace } from "./AdaptiveGhostEngine";
 
 // ============================================================
 // TYPES
@@ -122,9 +122,8 @@ const scaleDistance = (
 
     const duration = targetDurationS[frequency];
     // Average pace over the target duration (accounting for fatigue)
-    const midPace = decayModel.P_baseline * Math.exp(
-      -decayModel.lambda * Math.max(0, duration / 2 - decayModel.t_fatigue)
-    );
+    // Same decay formula as the Ghost (λ per minute), from one place.
+    const midPace = predictPace(decayModel, duration / 2);
 
     // Convert to km (pace is m/s, multiply by duration, divide by 1000)
     const modelDistance = (midPace * duration) / 1000;

@@ -264,7 +264,8 @@ export default function MapScreen() {
   const toggleGhost = () => {
     if (!isGhostEnabled) {
       // Try adaptive ghost system first (falls back to PB → Ani Pacer)
-      const ghostResult = getGhost(1800); // Estimate 30 min run
+      // Estimate a 30 min run. The study's control group always gets the static Ghost.
+      const ghostResult = getGhost(1800, { studyGroup: localSettings?.studyGroup });
 
       if (ghostResult.type === "ani_pacer" || ghostResult.waypoints.length === 0) {
         // No runs saved yet — try raw SQLite fallback for legacy compatibility

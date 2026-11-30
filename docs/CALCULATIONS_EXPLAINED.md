@@ -74,7 +74,7 @@ Rule since migration 15: **the phone shows numbers, the server pays them.** The 
 Every distance in the app (run length, ghost route, privacy zones, landmark zones) uses the Haversine formula, which measures the shortest path over the Earth's surface.
 
 ```
-a = sin²(Δφ / 2) + cos φ₁ × cos φ₂ × sin²(Δλ / 2)
+a = sin²(Δφ / 2) + cos φ₁ × cos φ₂ × sin²(Δθ / 2)
 c = 2 × atan2(√a, √(1 − a))
 d = R × c
 ```
@@ -82,7 +82,7 @@ d = R × c
 | Symbol | Meaning |
 | --- | --- |
 | φ₁, φ₂ | latitudes in radians |
-| Δφ, Δλ | difference in latitude and longitude, in radians |
+| Δφ, Δθ | difference in latitude and longitude, in radians (θ for longitude, so it doesn't clash with λ, the decay rate) |
 | R | Earth's radius, 6,371,000 m |
 | d | distance in metres |
 
@@ -303,7 +303,7 @@ If a run never drops below the threshold:
 
 Otherwise, for every segment from the onset on:
     ratio = segment speed / P_baseline          (only if 0 < ratio < 1)
-    λ_est = −ln(ratio) / (segment start − onset)
+    λ_est = −ln(ratio) / ((segment start − onset) / 60)      (minutes)
     keep λ_est only if 0 < λ_est < 0.1
     run λ = mean of the kept values, clamped to 0.001 to 0.05
 
@@ -312,26 +312,26 @@ Across all runs:
     t_fatigue = mean of onsets, at least 120 s                    (600 s if none)
 ```
 
-λ ("lambda") is measured **per second**.
+λ ("lambda") is measured **per minute** after fatigue onset (changed 2026-11-30; it was per second).
 
 ### 4.6 Step 4: the effort decay formula
 
 ```
 predicted speed at time t:
-    P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue))
+    P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue) / 60)      (t in seconds, λ per minute)
 ```
 
 Before `t_fatigue` you hold your baseline. After it, your predicted speed falls exponentially.
 
 **Example** with P_baseline = 2.5 m/s and t_fatigue = 600 s (10 min):
 
-| λ (per second) | at 5 min | at 10 min | at 15 min | at 20 min | at 30 min |
+| λ (per minute) | at 5 min | at 10 min | at 15 min | at 20 min | at 30 min |
 | --- | --- | --- | --- | --- | --- |
-| 0.001 (the lowest allowed) | 2.50 | 2.50 | 1.85 | 1.37 | 0.75 |
-| 0.01 (the default) | 2.50 | 2.50 | 0.12 | 0.01 | 0.00 |
-| 0.05 (the highest allowed) | 2.50 | 2.50 | 0.00 | 0.00 | 0.00 |
+| 0.001 (the lowest allowed) | 2.50 | 2.50 | 2.49 | 2.48 | 2.45 |
+| 0.01 (the default) | 2.50 | 2.50 | 2.38 | 2.26 | 2.05 |
+| 0.05 (the highest allowed) | 2.50 | 2.50 | 1.95 | 1.52 | 0.92 |
 
-Even the lowest λ allowed predicts that a runner slows to 30% of their baseline 20 minutes after tiring. Real runners rarely slow that much, so the limits on λ may be too high. Section 14 has more on this; it matters for the RQ1 experiment.
+With the default, a runner is predicted at about 82% of baseline 20 minutes after tiring. (When λ was per second, the lowest value predicted 30% and the default a near stop within 5 minutes.)
 
 ### 4.7 Step 5: model confidence
 
@@ -397,7 +397,7 @@ run count + 1, confidence recomputed
 
 **Example:** the user ran 4% faster than predicted on average and held on for 6 segments longer than expected. The baseline rises 0.4%, λ drops 3%, and t_fatigue moves 6 × 3 = 18 s later.
 
-**Important:** the next time the ghost is loaded more than 24 hours later, the model is rebuilt from scratch (4.9). That throws this calibration away, so in practice calibration lasts at most a day. See section 14.
+**Kept across rebuilds (changed 2026-11-30):** the three updates are stored as corrections: a baseline multiplier, a λ multiplier and a fatigue shift in seconds. When the model is rebuilt from the 28-day window (4.9), the corrections are applied to the fresh fit, so calibration is no longer erased after a day. They are bounded so they can't drift without limit: baseline 0.85 to 1.15×, λ 0.5 to 2×, fatigue shift ±300 s.
 
 ---
 
@@ -1078,8 +1078,8 @@ These are differences between `docs/aboutkarela.md` / `docs/COMPUTATIONS.md` and
 | # | Area | What the plan says | What the code does |
 | --- | --- | --- | --- |
 | 1 | Pedometer "double lock" | Distance counts only with GPS **and** steps | The saved distance (`pathDistance`) doesn't check steps. The step-checked total isn't used anywhere. |
-| 2 | Ghost decay strength (RQ1) | Ghost slows gently after fatigue | λ is per second, with a floor of 0.001. Even the gentlest model predicts 30% of baseline 20 min after fatigue, and the default 0.01 predicts a near stop within 5 min. Consider measuring λ per minute, or lowering the floor to about 0.0001. |
-| 3 | Ghost calibration (RQ1) | Ghost learns after every run | Calibration is overwritten by a full rebuild whenever the model is over 24 h old, so it lasts at most a day. |
+| 2 | Ghost decay strength (RQ1) | Ghost slows gently after fatigue | **Fixed 2026-11-30:** λ is now per minute (same limits, 0.001 to 0.05). The default predicts about 82% of baseline 20 min after fatigue. |
+| 3 | Ghost calibration (RQ1) | Ghost learns after every run | **Fixed 2026-11-30:** calibration is stored as bounded corrections and re-applied after each rebuild. Note it still only runs when the user taps Save as ghost. |
 | 4 | Ghost route | Ghost follows your route | The ghost follows the route of the **latest saved ghost run**, wherever the user runs today. |
 | 5 | Ghost model use | Quests and Resonance adapt to the model | Quest screens and the run screen pass `decayModel: null`, so the model never shapes quests or stamina. |
 | 6 | Sector Gems | Only sectors where you beat the ghost pay | Every 500 m pays 5 Gems. |
@@ -1095,6 +1095,7 @@ These are differences between `docs/aboutkarela.md` / `docs/COMPUTATIONS.md` and
 | 16 | Heat safety | Weather adjusts expectations | Heat over 30°C is a tip only. No heat index, no check on the run screen. |
 | 17 | Compass smoothing | α = 0.1 in COMPUTATIONS.md | α = 0.2 in the code, with a 3° redraw threshold. |
 | 18 | Offline sync | Through an Edge Function | Directly through SQL functions (`finish_run` and others). There are no Edge Functions. |
+| 19 | Study arms (RQ1) | Control group keeps the static Ghost for six weeks | **Added 2026-11-30:** Settings, Research study, Study group. "Static Ghost (control)" always uses the personal-best Ghost; otherwise the adaptive Ghost starts at the third run. It is stored on the phone only. |
 
 ---
 
@@ -1121,7 +1122,7 @@ These are differences between `docs/aboutkarela.md` / `docs/COMPUTATIONS.md` and
 | Ghost window | 28 days | `AdaptiveGhostEngine.ts` |
 | Recency α | 0.15 | `AdaptiveGhostEngine.ts` |
 | Learning rate η | 0.1 | `AdaptiveGhostEngine.ts` |
-| λ range / default | 0.001 to 0.05 / 0.01 (per second) | `AdaptiveGhostEngine.ts` |
+| λ range / default | 0.001 to 0.05 / 0.01 (per minute) | `AdaptiveGhostEngine.ts` |
 | t_fatigue min / default | 120 s / 600 s | `AdaptiveGhostEngine.ts` |
 | Ghost ahead | 2% | `AdaptiveGhostEngine.ts` |
 | Ghost step | 5 s, 30 min | `AdaptiveGhostEngine.ts`, `maps.tsx` |

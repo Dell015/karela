@@ -41,7 +41,18 @@ export const initGhostModelTable = () => {
       run_count INTEGER
     );
   `);
+  // Added 2026-11-30: model version (λ became per minute) and the calibration
+  // corrections that now survive the daily rebuild. ALTER fails harmlessly
+  // when the column already exists.
+  for (const col of ["model_version INTEGER", "cal_baseline REAL", "cal_lambda REAL", "cal_fatigue REAL"]) {
+    try {
+      db.execSync(`ALTER TABLE ghost_model ADD COLUMN ${col};`);
+    } catch {}
+  }
 };
+
+/** 2 = λ per minute with stored calibration. Older saved models are rebuilt. */
+const MODEL_VERSION = 2;
 
 // ============================================================
 // DATA ACCESS
@@ -82,6 +93,8 @@ export const loadModel = (): DecayModel | null => {
   ) as any;
 
   if (!row || !row.p_baseline) return null;
+  // A model saved with λ per second would be read as per minute: rebuild it.
+  if (row.model_version !== MODEL_VERSION) return null;
 
   return {
     P_baseline: row.p_baseline,
@@ -90,6 +103,11 @@ export const loadModel = (): DecayModel | null => {
     confidence: row.confidence,
     lastUpdated: row.last_updated,
     runCount: row.run_count,
+    calibration: {
+      baseline: row.cal_baseline ?? 1,
+      lambda: row.cal_lambda ?? 1,
+      fatigueS: row.cal_fatigue ?? 0,
+    },
   };
 };
 
@@ -100,8 +118,9 @@ export const saveModel = (model: DecayModel) => {
   initGhostModelTable();
 
   db.runSync(
-    `INSERT OR REPLACE INTO ghost_model (id, p_baseline, lambda, t_fatigue, confidence, last_updated, run_count)
-     VALUES (1, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO ghost_model
+       (id, p_baseline, lambda, t_fatigue, confidence, last_updated, run_count, model_version, cal_baseline, cal_lambda, cal_fatigue)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       model.P_baseline,
       model.lambda,
@@ -109,6 +128,10 @@ export const saveModel = (model: DecayModel) => {
       model.confidence,
       model.lastUpdated,
       model.runCount,
+      MODEL_VERSION,
+      model.calibration?.baseline ?? 1,
+      model.calibration?.lambda ?? 1,
+      model.calibration?.fatigueS ?? 0,
     ]
   );
 };
@@ -118,6 +141,12 @@ export const saveModel = (model: DecayModel) => {
 // ============================================================
 
 export type GhostType = "adaptive" | "personal_best" | "ani_pacer";
+
+/**
+ * Research study arm (services/localSettings.ts): "adaptive" and "none" use
+ * the normal hierarchy; "static" keeps the personal-best Ghost throughout.
+ */
+export type StudyGroup = "none" | "adaptive" | "static";
 
 export interface GhostResult {
   type: GhostType;
@@ -136,8 +165,14 @@ export interface GhostResult {
  *
  * @param estimatedDurationS — how long the user expects to run (for ghost generation)
  */
-export const getGhost = (estimatedDurationS: number = 1800): GhostResult => {
+export const getGhost = (
+  estimatedDurationS: number = 1800,
+  options: { studyGroup?: StudyGroup } = {},
+): GhostResult => {
   const runs = getRecentRuns();
+  // Study control group: the static personal-best Ghost for the whole study,
+  // never the adaptive one (RQ1 compares the two).
+  const staticOnly = options.studyGroup === "static";
 
   // Fallback 3: Ani Pacer (no runs at all)
   if (runs.length === 0) {
@@ -150,7 +185,7 @@ export const getGhost = (estimatedDurationS: number = 1800): GhostResult => {
   }
 
   // Fallback 2: Personal Best (1-2 runs — not enough for adaptive model)
-  if (runs.length < 3) {
+  if (runs.length < 3 || staticOnly) {
     const bestRun = runs.reduce((best, r) =>
       r.distance > best.distance ? r : best
     );
@@ -179,7 +214,8 @@ export const getGhost = (estimatedDurationS: number = 1800): GhostResult => {
   const hasNewRuns = model && runs.length > model.runCount;
 
   if (!model || isStale || hasNewRuns) {
-    model = buildDecayModel(runs);
+    // Refit from the 28-day window, keeping what calibration learned.
+    model = buildDecayModel(runs, model?.calibration);
     saveModel(model);
   }
 
