@@ -217,7 +217,7 @@ export const styles = StyleSheet.create({
   // --- Start/Stop Button ---
   buttonContainer: {
     position: "absolute",
-    bottom: KARELA.space.xxxl,
+    bottom: KARELA.space.xxl,
     width: "100%",
     alignItems: "center",
   },
@@ -226,6 +226,24 @@ export const styles = StyleSheet.create({
     minWidth: 200,
     borderRadius: KARELA.radius.pill,
   },
+  // Paused: Resume (main) and hold-to-finish side by side.
+  pausedControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: KARELA.space.lg,
+    width: "100%",
+    paddingHorizontal: KARELA.space.xl,
+  },
+  // Before a run: GPS, ghost and the Start button on one glass sheet.
+  readySheet: {
+    alignSelf: "stretch",
+    marginHorizontal: KARELA.space.md,
+    padding: KARELA.space.lg,
+    gap: 6,
+  },
+  readyRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  readyDot: { width: 8, height: 8, borderRadius: 4 },
+  readyText: { ...KARELA.text.callout, fontSize: 14, color: KARELA.color.textSecondary },
   // During a run: Pause and End side by side, thumb-sized.
   runControls: {
     flexDirection: "row",

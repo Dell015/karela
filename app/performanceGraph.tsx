@@ -16,7 +16,8 @@ import {
 import { KARELA } from "@/styles/designSystem";
 import { useRouter } from "expo-router";
 import { ReactNode, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { Skeleton } from "@/components/ui/kit";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 /**
@@ -92,7 +93,7 @@ export default function PerformanceGraph() {
           </View>
 
           {!a ? (
-            <ActivityIndicator color={KARELA.color.brand} style={{ marginTop: 60 }} />
+            <Skeleton height={220} radius={KARELA.corner.card} style={{ marginTop: KARELA.space.xl }} />
           ) : a.runs === 0 ? (
             <View style={s.emptyBox}>
               <Text style={s.body}>
@@ -284,7 +285,7 @@ const s = StyleSheet.create({
 
   tiles: { flexDirection: "row", flexWrap: "wrap", marginTop: KARELA.space.lg },
   tile: { width: "50%", paddingVertical: KARELA.space.md, paddingRight: KARELA.space.sm },
-  tileRule: { borderLeftWidth: 1, borderLeftColor: KARELA.color.line, paddingLeft: KARELA.space.md },
+  tileRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: KARELA.glass.edge, paddingLeft: KARELA.space.md },
   tileTop: { borderTopWidth: 1, borderTopColor: KARELA.color.lineSoft },
   tileLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
   tileValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold, marginTop: 2 },
@@ -293,11 +294,12 @@ const s = StyleSheet.create({
   section: { marginTop: KARELA.space.xxl },
   sectionTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold, marginBottom: KARELA.space.sm },
   card: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     padding: KARELA.space.lg,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   note: { color: KARELA.color.textMuted, fontSize: KARELA.size.caption, fontFamily: KARELA.font.regular, lineHeight: 16, marginTop: KARELA.space.sm },
 

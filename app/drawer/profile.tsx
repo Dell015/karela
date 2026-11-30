@@ -1,5 +1,6 @@
 import { Button, IconButton } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { DOCK_SPACE } from "@/components/DynamicDock";
+import { Card, ListGroup, ListRow, ProgressBar, Screen } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { useBuffs } from "@/services/buffs";
 import { Field, Sheet, sheet } from "@/components/ui/Sheet";
@@ -24,7 +25,6 @@ import {
 } from "@/services/profilePhoto";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
@@ -36,6 +36,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const XP_PER_LEVEL = 1000; // COMPUTATIONS.md: every level needs 1000 XP
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -59,6 +60,7 @@ export default function ProfilePage() {
   const router = useRouter();
   const { profile, logout, reloadProfile } = useAuth();
   const buffs = useBuffs();
+  const insets = useSafeAreaInsets();
   const uid = profile?.uid;
   const createdAt = profile?.createdAt;
 
@@ -201,13 +203,14 @@ export default function ProfilePage() {
 
   return (
     <Screen variant="default">
-      <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
-        {/* HEADER */}
+      <ScrollView contentContainerStyle={[s.content, { paddingTop: insets.top + KARELA.space.md }]} showsVerticalScrollIndicator={false}>
+        {/* HEADER: a tab, so a large title and Settings on the right */}
         <View style={s.topBar}>
-          <IconButton icon="chevron-back" label="Back" onPress={() => router.back()} />
+          <Text style={s.largeTitle} accessibilityRole="header">You</Text>
           <IconButton icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
         </View>
 
+        <Card hero>
         <View style={s.identity}>
           <Pressable
             onPress={() => setShowPhoto(true)}
@@ -234,15 +237,24 @@ export default function ProfilePage() {
         <Button label="Edit profile" variant="secondary" size="sm" icon="create-outline" onPress={openEdit} style={s.editBtn} />
 
         {/* LEVEL */}
-        <View style={s.card}>
+        <View style={s.levelBlock}>
           <View style={s.rowBetween}>
             <Text style={s.levelText}>Level {level}</Text>
             <Text style={s.muted}>{xp.toLocaleString()} / {XP_PER_LEVEL.toLocaleString()} XP</Text>
           </View>
-          <View style={s.xpBar} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: XP_PER_LEVEL, now: xp }}>
-            <LinearGradient colors={KARELA.gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={[s.xpFill, { width: `${xpPct}%` }]} />
-          </View>
+          <ProgressBar value={xpPct / 100} height={8} />
           <Text style={s.muted}>{(XP_PER_LEVEL - xp).toLocaleString()} XP to level {level + 1}</Text>
+        </View>
+        </Card>
+
+        {/* Places that used to live in the side menu */}
+        <View style={{ marginTop: KARELA.space.xl }}>
+          <ListGroup>
+            <ListRow icon="diamond-outline" tint={KARELA.color.gold} label="Gems and Shop" value={Number(stats?.gems ?? 0).toLocaleString()} onPress={() => router.push("/shop")} />
+            <ListRow icon="stats-chart" tint={KARELA.color.brand} label="Progress" onPress={() => router.push("/progress")} />
+            <ListRow icon="calendar-outline" tint={KARELA.color.sky} label="Calendar" onPress={() => router.push("/calendar")} />
+            <ListRow icon="barbell-outline" tint={KARELA.color.aqua} label="Indoor workouts" onPress={() => router.push("/indoor")} />
+          </ListGroup>
         </View>
 
         {/* STREAK */}
@@ -344,12 +356,12 @@ export default function ProfilePage() {
           </View>
         </View>
 
-        {/* SOCIAL + ACCOUNT */}
-        <Text style={s.sectionTitle}>More</Text>
-        <View style={s.list}>
-          <Row icon="people-outline" label="Squad and guild" onPress={() => router.push("/drawer/guilds")} />
-          <Row icon="settings-outline" label="Settings" onPress={() => router.push("/settings")} />
-          <Row icon="log-out-outline" label="Log out" danger onPress={confirmLogout} last />
+        {/* ACCOUNT */}
+        <View style={{ marginTop: KARELA.space.xxl }}>
+          <ListGroup>
+            <ListRow icon="settings-outline" tint={KARELA.color.textSecondary} label="Settings" onPress={() => router.push("/settings")} />
+            <ListRow icon="log-out-outline" label="Log out" destructive tint={KARELA.color.danger} onPress={confirmLogout} />
+          </ListGroup>
         </View>
       </ScrollView>
 
@@ -436,23 +448,11 @@ const Tile = ({ label, value, sub }: { label: string; value: string; sub?: strin
   </View>
 );
 
-const Row = ({ icon, label, onPress, danger, last }: { icon: string; label: string; onPress: () => void; danger?: boolean; last?: boolean }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    accessibilityLabel={label}
-    style={({ pressed }) => [s.row, last && { borderBottomWidth: 0 }, pressed && { backgroundColor: KARELA.color.surfaceAlt }]}
-  >
-    <Ionicons name={icon as any} size={20} color={danger ? KARELA.color.danger : KARELA.color.textSecondary} />
-    <Text style={[s.rowLabel, danger && { color: KARELA.color.danger }]}>{label}</Text>
-    {!danger && <Ionicons name="chevron-forward" size={16} color={KARELA.color.textFaint} />}
-  </Pressable>
-);
-
 // --- Styles ---
 const s = StyleSheet.create({
-  content: { paddingTop: 56, paddingHorizontal: KARELA.space.xl, paddingBottom: 60 },
-  topBar: { flexDirection: "row", justifyContent: "space-between", marginBottom: KARELA.space.lg },
+  content: { paddingHorizontal: KARELA.space.xl, paddingBottom: DOCK_SPACE },
+  largeTitle: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary },
+  topBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: KARELA.space.lg },
   rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
 
   identity: { flexDirection: "row", alignItems: "center", gap: KARELA.space.lg },
@@ -470,58 +470,55 @@ const s = StyleSheet.create({
     alignItems: "center",
   },
   photoOptions: { gap: KARELA.space.md, marginTop: KARELA.space.lg },
-  name: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
+  name: { ...KARELA.text.title, color: KARELA.color.textPrimary },
   handle: { color: KARELA.color.textSecondary, fontSize: 14, fontFamily: KARELA.font.regular, marginTop: 2 },
   since: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginTop: KARELA.space.xs },
   editBtn: { marginTop: KARELA.space.lg, alignSelf: "flex-start" },
 
-  card: { backgroundColor: KARELA.color.surface, borderRadius: KARELA.radius.lg, padding: KARELA.space.lg, marginTop: KARELA.space.xl, gap: KARELA.space.sm, borderWidth: 1, borderColor: KARELA.color.lineSoft },
-  levelText: { color: KARELA.color.brand, fontSize: KARELA.size.h2, fontFamily: KARELA.font.black },
-  xpBar: { height: 8, backgroundColor: KARELA.color.surfaceSoft, borderRadius: 4, overflow: "hidden" },
-  xpFill: { height: "100%", borderRadius: 4 },
+  card: { backgroundColor: KARELA.glass.fill, borderRadius: KARELA.corner.card, borderCurve: "continuous", padding: KARELA.space.lg, marginTop: KARELA.space.xl, gap: KARELA.space.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: KARELA.glass.edge },
+  levelBlock: { gap: KARELA.space.sm, marginTop: KARELA.space.lg, paddingTop: KARELA.space.lg, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: KARELA.glass.edge },
+  levelText: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
 
   metricsRow: { flexDirection: "row", gap: KARELA.space.sm, marginTop: KARELA.space.md },
-  metric: { flex: 1, backgroundColor: KARELA.color.surface, borderRadius: KARELA.radius.md, paddingVertical: KARELA.space.md, alignItems: "center", gap: 2 },
+  metric: { flex: 1, backgroundColor: KARELA.glass.fill, borderRadius: KARELA.corner.card, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: KARELA.glass.edge, paddingVertical: KARELA.space.md, alignItems: "center", gap: 2 },
   metricValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.black, marginTop: 2 },
   metricUnit: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
   hint: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginTop: KARELA.space.sm, textAlign: "center" },
 
-  sectionTitle: { color: KARELA.color.textPrimary, fontSize: 16, fontFamily: KARELA.font.black, marginTop: KARELA.space.xxl, marginBottom: KARELA.space.md },
+  sectionTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary, marginTop: KARELA.space.xxl, marginBottom: KARELA.space.md },
   sectionHead: { marginTop: KARELA.space.xxl, marginBottom: KARELA.space.sm },
   inlineTitle: { marginTop: 0, marginBottom: 0 },
   notice: { color: KARELA.color.civic, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginBottom: KARELA.space.sm },
 
   grid: { flexDirection: "row", flexWrap: "wrap", gap: KARELA.space.sm },
-  tile: { flexBasis: "31%", flexGrow: 1, backgroundColor: KARELA.color.surface, borderRadius: KARELA.radius.sm, padding: KARELA.space.md, gap: 4 },
+  tile: { flexBasis: "31%", flexGrow: 1, backgroundColor: KARELA.glass.fill, borderRadius: KARELA.corner.control, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: KARELA.glass.edge, padding: KARELA.space.md, gap: 4 },
   tileValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   tileSub: { color: KARELA.color.textMuted, fontSize: 10, fontFamily: KARELA.font.regular },
 
-  list: { backgroundColor: KARELA.color.surface, borderRadius: KARELA.radius.md, overflow: "hidden" },
-  listRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, paddingHorizontal: KARELA.space.lg, paddingVertical: KARELA.space.md, borderBottomWidth: 1, borderBottomColor: KARELA.color.lineSoft },
+  list: { backgroundColor: KARELA.glass.fill, borderRadius: KARELA.corner.card, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: KARELA.glass.edge },
+  listRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, paddingHorizontal: KARELA.space.lg, paddingVertical: KARELA.space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: KARELA.glass.edge },
   listDate: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, width: 52 },
   listMain: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold, flex: 1 },
-  listXp: { color: KARELA.color.brand },
+  listXp: { color: KARELA.color.gold },
   emptyText: { color: KARELA.color.textMuted, fontSize: 13, fontFamily: KARELA.font.regular, padding: KARELA.space.lg },
 
   civicCard: { flexDirection: "row", alignItems: "center", marginTop: 0 },
   civicStat: { flex: 1, alignItems: "center", gap: 2 },
-  bigValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
-  divider: { width: 1, alignSelf: "stretch", backgroundColor: KARELA.color.line },
+  bigValue: { ...KARELA.text.statSm, color: KARELA.color.textPrimary },
+  divider: { width: StyleSheet.hairlineWidth, alignSelf: "stretch", backgroundColor: KARELA.glass.edge },
 
   badges: { flexDirection: "row", flexWrap: "wrap", rowGap: KARELA.space.lg },
   badge: { width: "25%", alignItems: "center", gap: 4, paddingHorizontal: 2 },
   badgeIcon: { width: 48, height: 48, borderRadius: 24, borderWidth: 1.5, justifyContent: "center", alignItems: "center" },
-  badgeLocked: { borderColor: KARELA.color.line, borderStyle: "dashed" },
+  badgeLocked: { borderColor: KARELA.color.line, backgroundColor: KARELA.glass.fill },
   badgeLabel: { color: KARELA.color.textPrimary, fontSize: KARELA.size.caption, fontFamily: KARELA.font.medium, textAlign: "center" },
   badgeHint: { color: KARELA.color.textMuted, fontSize: 10, fontFamily: KARELA.font.regular, textAlign: "center" },
 
-  aniCard: { marginTop: 0, borderLeftWidth: 3, borderLeftColor: KARELA.color.brand },
+  aniCard: { marginTop: 0 },
   aniActions: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, marginTop: KARELA.space.xs },
   body: { color: KARELA.color.textSecondary, fontSize: 14, lineHeight: 21, fontFamily: KARELA.font.regular },
   muted: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
 
-  row: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, minHeight: KARELA.tap + 4, paddingHorizontal: KARELA.space.lg, borderBottomWidth: 1, borderBottomColor: KARELA.color.lineSoft },
-  rowLabel: { flex: 1, color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.medium },
 
   fieldRow: { flexDirection: "row", gap: KARELA.space.sm },
 });

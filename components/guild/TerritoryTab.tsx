@@ -1,6 +1,7 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { Block, g } from "@/components/guild/shared";
 import { TerritoryBars } from "@/components/guild/TerritoryBars";
+import { Card } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { guildColor } from "@/services/guilds";
 import { timeLeft } from "@/services/shop";
@@ -17,7 +18,8 @@ export const TerritoryTab = ({ state }: { state: TerritoryState }) => {
 
   return (
     <>
-      <Text style={[g.body, { marginTop: KARELA.space.xl }]}>
+      <Card>
+      <Text style={g.body}>
         Guilds win landmarks by running inside the circle around them. Each month&apos;s winner holds the landmark the
         next month and its flag flies on the Run map.
       </Text>
@@ -25,9 +27,10 @@ export const TerritoryTab = ({ state }: { state: TerritoryState }) => {
         A guild that runs {r.challenge_ratio}x the holder&apos;s distance in {r.challenge_days} days takes it early. A holder
         that stays away {r.forfeit_days} days loses it. Only the distance inside the circle leaves your phone, never your route.
       </Text>
+      </Card>
 
       {inGuild && (
-        <View style={s.boost}>
+        <Card style={s.boost}>
           <KarelaIcon name="boost" size={22} color={state.boost_until ? KARELA.color.brand : KARELA.color.textMuted} />
           <Text style={[g.body, { flex: 1 }]}>
             {state.boost_until
@@ -35,7 +38,7 @@ export const TerritoryTab = ({ state }: { state: TerritoryState }) => {
               : "A Territory Boost makes your guild's distance count 1.2x for a day."}
           </Text>
           {!state.boost_until && <Button label="Shop" size="sm" variant="secondary" onPress={() => router.push("/shop")} />}
-        </View>
+        </Card>
       )}
       {!inGuild && (
         <Text style={[g.muted, { marginTop: KARELA.space.md }]}>Join a guild to count your runs toward a landmark.</Text>
@@ -89,13 +92,9 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: KARELA.space.md,
-    marginTop: KARELA.space.lg,
-    paddingVertical: KARELA.space.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: KARELA.color.line,
+    marginTop: KARELA.space.md,
   },
-  landmark: { paddingVertical: KARELA.space.lg, borderBottomWidth: 1, borderBottomColor: KARELA.color.lineSoft },
+  landmark: { paddingVertical: KARELA.space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: KARELA.glass.edge },
   lmHead: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
   lmName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   holder: { fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, marginTop: 2 },

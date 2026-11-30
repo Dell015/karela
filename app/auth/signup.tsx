@@ -58,7 +58,7 @@ const UserInput = ({
       <TextInput
         style={styles.input}
         placeholder={placeholder}
-        placeholderTextColor="rgba(255, 255, 255, 0.5)"
+        placeholderTextColor={KARELA.color.textFaint}
         value={value}
         onChangeText={onChangeText}
         secureTextEntry={secureTextEntry}
@@ -169,7 +169,7 @@ export default function Signup() {
   };
 
   return (
-    <Screen variant="default">
+    <Screen>
       <Stack.Screen options={{ headerShown: false }} />
 
       <KeyboardAvoidingView
@@ -189,7 +189,7 @@ export default function Signup() {
               accessibilityLabel="Karela"
             />
             <Text style={styles.title}>Create your account</Text>
-            <Text style={styles.subtitle}>Tell us about yourself to tailor your missions.</Text>
+            <Text style={styles.subtitle}>A few details so Ani can fit your quests to you.</Text>
           </View>
 
           {/* FORM SECTION */}
@@ -247,7 +247,7 @@ export default function Signup() {
                   size={24}
                   color={agreed ? KARELA.color.brand : KARELA.color.textMuted}
                 />
-                <Text style={styles.checkLabel}>I've read this and agree. I'm 13 or older.</Text>
+                <Text style={styles.checkLabel}>I&apos;ve read this and agree. I&apos;m 13 or older.</Text>
               </Pressable>
               {!!errors.agreed && (
                 <View style={styles.errorRow} accessibilityLiveRegion="polite">
@@ -258,7 +258,7 @@ export default function Signup() {
             </View>
 
             {/* ACTION BUTTON */}
-            <Button label="Create account" block loading={loading} onPress={handleSignup} style={styles.signupBtn} />
+            <Button label="Create account" size="lg" block loading={loading} onPress={handleSignup} style={styles.signupBtn} />
           </View>
 
           {/* FOOTER */}
@@ -289,14 +289,13 @@ const styles = StyleSheet.create({
     tintColor: KARELA.color.brand,
   },
   title: {
-    fontSize: KARELA.size.h1 + 4,
-    fontFamily: KARELA.font.bold,
+    ...KARELA.text.largeTitle,
     color: KARELA.color.textPrimary,
     textAlign: "center",
   },
   subtitle: {
     fontSize: KARELA.size.body,
-    color: "rgba(255,255,255,0.6)",
+    color: KARELA.color.textMuted,
     textAlign: "center",
     marginTop: KARELA.space.sm,
     fontFamily: KARELA.font.regular,
@@ -309,11 +308,16 @@ const styles = StyleSheet.create({
     gap: KARELA.space.md,
   },
   inputContainer: {
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.3)",
-    paddingBottom: 5,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.control,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
+    paddingHorizontal: KARELA.space.lg,
+    minHeight: 52,
+    justifyContent: "center",
   },
-  inputContainerError: { borderBottomColor: KARELA.color.danger },
+  inputContainerError: { borderColor: KARELA.color.danger, borderWidth: 1 },
   errorRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
   errorText: { color: KARELA.color.danger, fontSize: 13, fontFamily: KARELA.font.regular, flexShrink: 1 },
   consentBox: { gap: KARELA.space.md },

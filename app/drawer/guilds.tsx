@@ -2,9 +2,8 @@ import { GuildTab } from "@/components/guild/GuildTab";
 import { g } from "@/components/guild/shared";
 import { SquadTab } from "@/components/guild/SquadTab";
 import { TerritoryTab } from "@/components/guild/TerritoryTab";
-import { KarelaIcon, KarelaIconName } from "@/components/icons/KarelaIcon";
-import { Button, IconButton } from "@/components/ui/Button";
-import { Screen } from "@/components/ui/Screen";
+import { DOCK_SPACE } from "@/components/DynamicDock";
+import { Button, Card, Screen, Segmented, Skeleton } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { refreshBuffs } from "@/services/buffs";
 import { getMyGuild, GuildState } from "@/services/guilds";
@@ -14,23 +13,14 @@ import { getTerritories, TerritoryState } from "@/services/territory";
 import { KARELA } from "@/styles/designSystem";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StatusBar,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Tab = "squad" | "guild" | "territory";
-const TABS: { id: Tab; label: string; icon: KarelaIconName }[] = [
-  { id: "squad", label: "Squad", icon: "squad" },
-  { id: "guild", label: "Guild", icon: "guild" },
-  { id: "territory", label: "Territory", icon: "territory" },
+const TABS: { key: Tab; label: string }[] = [
+  { key: "squad", label: "Squad" },
+  { key: "guild", label: "Guild" },
+  { key: "territory", label: "Territory" },
 ];
 
 /**
@@ -46,6 +36,7 @@ export default function GuildsScreen() {
   const [territory, setTerritory] = useState<TerritoryState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const insets = useSafeAreaInsets();
 
   const load = useCallback(async () => {
     try {
@@ -88,84 +79,42 @@ export default function GuildsScreen() {
   const ready = squad && guild && territory;
 
   return (
-    <Screen variant="ember">
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar barStyle="light-content" />
-        <View style={styles.header}>
-          <Text style={styles.title}>Squad and guild</Text>
-        </View>
+    <Screen>
+      <StatusBar barStyle="light-content" />
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + KARELA.space.md }]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={KARELA.color.brand} />}
+      >
+        <Text style={styles.title} accessibilityRole="header">
+          Squad
+        </Text>
+        <Segmented options={TABS} value={tab} onChange={setTab} />
 
-        <View style={styles.tabs} accessibilityRole="tablist">
-          {TABS.map((t) => {
-            const on = tab === t.id;
-            return (
-              <Pressable
-                key={t.id}
-                onPress={() => setTab(t.id)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={t.label}
-                style={[styles.tab, on && styles.tabOn]}
-              >
-                <KarelaIcon name={t.icon} size={18} color={on ? KARELA.color.brand : KARELA.color.textMuted} />
-                <Text style={[styles.tabText, on && styles.tabTextOn]}>{t.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={KARELA.color.brand} />}
-        >
-          {error && (
-            <View style={{ marginTop: KARELA.space.xl, gap: KARELA.space.md, alignItems: "flex-start" }}>
-              <Text style={g.body}>{error}</Text>
-              <Button label="Try again" variant="secondary" size="sm" onPress={load} />
-            </View>
-          )}
-          {!ready && !error && <ActivityIndicator color={KARELA.color.brand} style={{ marginTop: 40 }} />}
-          {ready && tab === "squad" && <SquadTab state={squad} onChange={onSquadChange} />}
-          {ready && tab === "guild" && <GuildTab state={guild} onChange={onGuildChange} goToSquad={() => setTab("squad")} />}
-          {ready && tab === "territory" && <TerritoryTab state={territory} />}
-        </ScrollView>
-      </SafeAreaView>
+        <View style={{ height: KARELA.space.lg }} />
+        {error && (
+          <Card style={{ gap: KARELA.space.md, alignItems: "flex-start" }}>
+            <Text style={g.body}>{error}</Text>
+            <Button label="Try again" variant="secondary" size="sm" onPress={load} />
+          </Card>
+        )}
+        {!ready && !error && (
+          <View style={{ gap: KARELA.space.md }}>
+            <Skeleton height={140} radius={KARELA.corner.hero} />
+            <Skeleton height={64} radius={KARELA.corner.card} />
+            <Skeleton height={180} radius={KARELA.corner.card} />
+          </View>
+        )}
+        {ready && tab === "squad" && <SquadTab state={squad} onChange={onSquadChange} />}
+        {ready && tab === "guild" && <GuildTab state={guild} onChange={onGuildChange} goToSquad={() => setTab("squad")} />}
+        {ready && tab === "territory" && <TerritoryTab state={territory} />}
+      </ScrollView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "transparent" },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: KARELA.space.xl,
-    paddingTop: KARELA.space.md,
-  },
-  title: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
-  tabs: {
-    flexDirection: "row",
-    marginHorizontal: KARELA.space.xl,
-    marginTop: KARELA.space.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.line,
-  },
-  tab: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    minHeight: KARELA.tap,
-    borderBottomWidth: 2,
-    borderBottomColor: "transparent",
-    marginBottom: -1,
-  },
-  tabOn: { borderBottomColor: KARELA.color.brand },
-  tabText: { color: KARELA.color.textMuted, fontSize: KARELA.size.body, fontFamily: KARELA.font.medium },
-  tabTextOn: { color: KARELA.color.textPrimary, fontFamily: KARELA.font.bold },
-  scroll: { paddingHorizontal: KARELA.space.xl, paddingBottom: 140 },
+  title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary, marginBottom: KARELA.space.lg },
+  scroll: { paddingHorizontal: KARELA.space.xl, paddingBottom: DOCK_SPACE },
 });

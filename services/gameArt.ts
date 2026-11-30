@@ -1,11 +1,12 @@
-import type { ImageSourcePropType } from "react-native";
+
 
 /**
  * Low-poly 3D art for Shop items and guild badges, rendered from three.js
  * like Ani's sprites (see scripts/render-game-art). Re-render rather than
  * hand-edit. Each file is about 4 KB.
  */
-export const GAME_ART: Record<string, ImageSourcePropType> = {
+// require() of an image gives its asset id (a number), which both image components accept.
+export const GAME_ART: Record<string, number> = {
   badge_bayanihan_heart: require("@/assets/images/game/badge_bayanihan_heart.webp"),
   badge_century_walkers: require("@/assets/images/game/badge_century_walkers.webp"),
   badge_iron_streak: require("@/assets/images/game/badge_iron_streak.webp"),

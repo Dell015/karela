@@ -1,27 +1,12 @@
 import { KARELA } from "@/styles/designSystem";
-import MaskedView from '@react-native-masked-view/masked-view';
-import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
-import { StyleProp, Text, TextStyle, View } from 'react-native';
+import React from "react";
+import { StyleProp, Text, TextStyle } from "react-native";
 
-export const GradientText = ({ text, style }: { text: string; style?: StyleProp<TextStyle> }) => {
-  return (
-    <View style={{ height: 55 }}> 
-      <MaskedView
-        maskElement={
-          <Text style={[style, { backgroundColor: 'transparent' }]}>
-            {text}
-          </Text>
-        }
-      >
-        <LinearGradient 
-          colors={KARELA.gradients.brand}
-          start={{ x: 0, y: 0 }} 
-          end={{ x: 1, y: 0 }}
-        >
-          <Text style={[style, { opacity: 0 }]}>{text}</Text>
-        </LinearGradient>
-      </MaskedView>
-    </View>
-  );
-};
+/**
+ * Kept so old imports compile. Headings are plain white now (IMPLEMENTATION_PLAN.md 1):
+ * gradient text was one of the "AI-made" tells, and MaskedView no longer
+ * type-checks with React 19. Nothing in the app uses this any more.
+ */
+export const GradientText = ({ text, style }: { text: string; style?: StyleProp<TextStyle> }) => (
+  <Text style={[{ color: KARELA.color.textPrimary }, style]}>{text}</Text>
+);

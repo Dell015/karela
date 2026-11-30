@@ -1,6 +1,7 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { Block, confirm, g, Progress, useAction } from "@/components/guild/shared";
 import { MemberRow } from "@/components/guild/MemberRow";
+import { Card, ListGroup, ListRow } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { SettingsRow } from "@/components/ui/SettingsRow";
 import { Field, Sheet, sheet } from "@/components/ui/Sheet";
@@ -63,13 +64,14 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
   const share = () => {
     if (!squad.invite_code) return;
     Share.share({
-      message: `Join my Karela squad "${squad.name}". In Karela, open Squad and guild, then enter the code ${squad.invite_code}.`,
+      message: `Join my Karela squad "${squad.name}". In Karela, open Squad, then enter the code ${squad.invite_code}.`,
     });
   };
 
   return (
     <>
-      {/* Squad header: name, XP, size */}
+      {/* Squad card: name, XP, size, invite code */}
+      <Card hero>
       <View style={s.header}>
         <KarelaIcon name="squad" size={34} color={KARELA.color.brand} />
         <View style={{ flex: 1 }}>
@@ -100,10 +102,11 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
           <Button label="Share" size="sm" variant="secondary" icon="share-outline" onPress={share} />
         </View>
       )}
+      </Card>
 
       {/* Join requests */}
       {officer && (state.requests?.length ?? 0) > 0 && (
-        <Block icon="ticket" title={`Asking to join (${state.requests!.length})`}>
+        <Block icon="ticket" title={`Asking to join (${state.requests!.length})`} flush>
           {state.requests!.map((r, i) => (
             <MemberRow
               key={r.user_id}
@@ -131,7 +134,7 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
       )}
 
       {/* Members */}
-      <Block icon="streak" title="Members">
+      <Block icon="streak" title="Members" flush>
         {members.map((m, i) => {
           const pool = poolFor(m.user_id);
           const risk = isAtRisk(m) && !pool?.completed;
@@ -170,26 +173,30 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
         })}
       </Block>
 
-      <Text style={[g.muted, { marginTop: KARELA.space.lg }]}>
-        Collective Shield: after 6 PM, anyone in the squad can chip in Gems for someone whose streak is at risk. At{" "}
-        {rules.shield_cost} Gems their streak is safe for the day. Gems come back if the shield doesn&apos;t fill by midnight.
-      </Text>
+      <Block icon="shield" title="Collective Shield">
+        <Text style={g.muted}>
+          After 6 PM, anyone in the squad can chip in Gems for someone whose streak is at risk. At {rules.shield_cost} Gems
+          their streak is safe for the day. Gems come back if the shield doesn&apos;t fill by midnight.
+        </Text>
+      </Block>
 
-      <View style={g.rowButtons}>
-        <Button
-          label="Leave squad"
-          variant="secondary"
-          size="sm"
-          loading={busy === "leave"}
-          onPress={() =>
-            confirm(
-              "Leave the squad?",
-              `The XP you earned stays with ${squad.name}. You can ask to rejoin after ${rules.rejoin_hours} hours.`,
-              "Leave",
-              () => apply("leave", leaveSquad, "Couldn't leave"),
-            )
-          }
-        />
+      <View style={{ marginTop: KARELA.space.xl }}>
+        <ListGroup>
+          <ListRow
+            icon="exit-outline"
+            label={busy === "leave" ? "Leaving…" : "Leave squad"}
+            destructive
+            tint={KARELA.color.danger}
+            onPress={() =>
+              confirm(
+                "Leave the squad?",
+                `The XP you earned stays with ${squad.name}. You can ask to rejoin after ${rules.rejoin_hours} hours.`,
+                "Leave",
+                () => apply("leave", leaveSquad, "Couldn't leave"),
+              )
+            }
+          />
+        </ListGroup>
       </View>
 
       {/* Officer options for one member */}
@@ -379,30 +386,30 @@ const NoSquad = ({
 };
 
 const s = StyleSheet.create({
-  header: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, marginTop: KARELA.space.xl },
-  squadName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
+  header: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
+  squadName: { ...KARELA.text.title, color: KARELA.color.textPrimary },
   codeBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: KARELA.space.md,
     marginTop: KARELA.space.lg,
-    paddingVertical: KARELA.space.md,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: KARELA.color.line,
+    paddingTop: KARELA.space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
-  code: { color: KARELA.color.brand, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black, letterSpacing: 4 },
+  code: { color: KARELA.color.brand, fontSize: 26, lineHeight: 32, fontFamily: KARELA.font.black, letterSpacing: 1.5 },
   reqButtons: { alignItems: "flex-end", gap: 2 },
   riskRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: KARELA.space.md,
     paddingBottom: KARELA.space.md,
-    paddingLeft: 56,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    paddingLeft: 56 + KARELA.space.lg,
+    paddingRight: KARELA.space.lg,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: KARELA.glass.edge,
   },
   riskText: { color: KARELA.color.civic, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold, marginBottom: 6 },
-  riskSelf: { color: KARELA.color.civic, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, lineHeight: 18, paddingLeft: 56, paddingBottom: KARELA.space.md },
-  shieldDone: { color: KARELA.color.brand, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, paddingLeft: 56, paddingBottom: KARELA.space.sm },
+  riskSelf: { color: KARELA.color.civic, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, lineHeight: 18, paddingLeft: 56 + KARELA.space.lg, paddingRight: KARELA.space.lg, paddingBottom: KARELA.space.md },
+  shieldDone: { color: KARELA.color.brand, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium, paddingLeft: 56 + KARELA.space.lg, paddingBottom: KARELA.space.sm },
 });

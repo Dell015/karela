@@ -1,6 +1,7 @@
 import { KarelaIcon } from "@/components/icons/KarelaIcon";
 import { Block, confirm, g, Progress, useAction } from "@/components/guild/shared";
 import { MemberRow } from "@/components/guild/MemberRow";
+import { Card } from "@/components/ui";
 import { Button } from "@/components/ui/Button";
 import { Field, Sheet, sheet } from "@/components/ui/Sheet";
 import { useAuth } from "@/context/AuthContext";
@@ -92,9 +93,12 @@ export const GuildTab = ({
 
   return (
     <>
-      {/* Banner: the guild's colour runs down the side, like its flag on the map */}
-      <View style={[s.banner, { borderLeftColor: color }]}>
-        <KarelaIcon name="guild" size={36} color={color} />
+      {/* Guild card: its colour shows on the flag icon, like its flag on the map */}
+      <Card hero>
+      <View style={s.banner}>
+        <View style={[s.flag, { backgroundColor: color + "29" }]}>
+          <KarelaIcon name="guild" size={28} color={color} />
+        </View>
         <View style={{ flex: 1 }}>
           <Text style={s.guildName}>{guild.name}</Text>
           <Text style={g.muted}>
@@ -106,7 +110,7 @@ export const GuildTab = ({
       </View>
 
       {week && (
-        <View style={g.stats}>
+        <View style={[g.stats, s.weekStats]}>
           <View style={g.stat}>
             <Text style={g.statNum}>{Number(week.km).toLocaleString()}</Text>
             <Text style={g.statLabel}>km this week</Text>
@@ -121,6 +125,7 @@ export const GuildTab = ({
           </View>
         </View>
       )}
+      </Card>
 
       <Block icon="medal" title="Badges">
         <View style={s.badges}>
@@ -178,7 +183,7 @@ export const GuildTab = ({
         })}
       </Block>
 
-      <Block icon="squad" title="Members">
+      <Block icon="squad" title="Members" flush>
         {shown.map((m, i) => (
           <MemberRow
             key={m.user_id}
@@ -372,15 +377,10 @@ const NoGuild = ({
 };
 
 const s = StyleSheet.create({
-  banner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: KARELA.space.md,
-    marginTop: KARELA.space.xl,
-    paddingLeft: KARELA.space.md,
-    borderLeftWidth: 4,
-  },
-  guildName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
+  banner: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
+  flag: { width: 48, height: 48, borderRadius: 14, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
+  weekStats: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: KARELA.glass.edge, marginTop: KARELA.space.lg, paddingTop: KARELA.space.sm },
+  guildName: { ...KARELA.text.title, color: KARELA.color.textPrimary },
   badges: { gap: KARELA.space.md },
   badge: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
   badgeArt: { width: 56, height: 56 },
@@ -393,8 +393,8 @@ const s = StyleSheet.create({
     gap: KARELA.space.sm,
     minHeight: 60,
     paddingVertical: KARELA.space.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: KARELA.color.lineSoft,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: KARELA.glass.edge,
   },
   rowName: { color: KARELA.color.textPrimary, fontSize: KARELA.size.body, fontFamily: KARELA.font.bold },
   colors: { flexDirection: "row", flexWrap: "wrap", gap: KARELA.space.md },

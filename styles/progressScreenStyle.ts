@@ -36,14 +36,15 @@ export const ProgressScreenUI = StyleSheet.create({
 
   // Period totals
   statsGrid: { flexDirection: "row", gap: 10 },
-  statCard: { backgroundColor: KARELA.color.surface, borderRadius: KARELA.radius.lg },
+  statCard: { backgroundColor: KARELA.glass.fill, borderRadius: KARELA.corner.card, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: KARELA.glass.edge },
   bigCard: { flex: 0.43, minHeight: 140, padding: 15, justifyContent: "space-between" },
   statsRightCol: { flex: 0.57, gap: 10 },
   statCardRow: { flexDirection: "row", gap: 10, flex: 1 },
   smallCard: {
     flex: 1,
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.md,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     padding: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -59,11 +60,12 @@ export const ProgressScreenUI = StyleSheet.create({
 
   // 30-day chart card
   chartCard: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
     padding: KARELA.space.lg,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   chartStats: { flexDirection: "row", marginBottom: KARELA.space.md },
   chartStat: { flex: 1 },

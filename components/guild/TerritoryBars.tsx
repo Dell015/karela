@@ -42,7 +42,7 @@ export const TerritoryBars = ({ monthTop }: { monthTop: LandmarkState["month_top
 const s = StyleSheet.create({
   barRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.sm },
   barName: { width: 96, color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
-  barTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: KARELA.color.surfaceSoft, overflow: "hidden" },
+  barTrack: { flex: 1, height: 8, borderRadius: 4, backgroundColor: KARELA.color.line, overflow: "hidden" },
   barFill: { height: 8, borderRadius: 4 },
   barKm: { width: 64, textAlign: "right", color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
 });

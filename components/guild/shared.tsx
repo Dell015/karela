@@ -1,5 +1,7 @@
 import { KarelaIcon, KarelaIconName } from "@/components/icons/KarelaIcon";
 import { errorMessage } from "@/services/rpc";
+import { Card } from "@/components/ui";
+import { ProgressBar } from "@/components/ui/kit";
 import { KARELA } from "@/styles/designSystem";
 import { ReactNode, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -35,11 +37,14 @@ export const Block = ({
   icon,
   title,
   aside,
+  flush,
   children,
 }: {
   icon?: KarelaIconName;
   title: string;
   aside?: ReactNode;
+  /** No inner padding: for lists of rows that pad themselves (MemberRow). */
+  flush?: boolean;
   children: ReactNode;
 }) => (
   <View style={g.block}>
@@ -51,27 +56,26 @@ export const Block = ({
       <View style={{ flex: 1 }} />
       {aside}
     </View>
-    {children}
+    <Card style={flush ? g.blockFlush : undefined}>{children}</Card>
   </View>
 );
 
 /** Thin progress bar with a label under it. */
-export const Progress = ({ value, max, label, color = KARELA.color.brand }: { value: number; max: number; label: string; color?: string }) => {
-  const pct = Math.max(0, Math.min(100, (value / Math.max(1, max)) * 100));
+/** Karela gradient by default; pass a role colour (orange for shields, gold for rewards). */
+export const Progress = ({ value, max, label, color }: { value: number; max: number; label: string; color?: string }) => {
   return (
     <View accessible accessibilityLabel={label} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max, now: value }}>
-      <View style={g.track}>
-        <View style={[g.fill, { width: `${pct}%`, backgroundColor: color }]} />
-      </View>
+      <ProgressBar value={value / Math.max(1, max)} color={color} height={8} />
       <Text style={g.progressLabel}>{label}</Text>
     </View>
   );
 };
 
 export const g = StyleSheet.create({
-  block: { marginTop: KARELA.space.xxl },
-  blockHead: { flexDirection: "row", alignItems: "center", gap: KARELA.space.sm, marginBottom: KARELA.space.sm },
-  blockTitle: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
+  block: { marginTop: KARELA.space.xl },
+  blockFlush: { paddingVertical: 4, paddingHorizontal: 0 },
+  blockHead: { flexDirection: "row", alignItems: "center", gap: KARELA.space.sm, marginBottom: KARELA.space.sm, paddingHorizontal: 4 },
+  blockTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
   body: { color: KARELA.color.textSecondary, fontSize: KARELA.size.body, fontFamily: KARELA.font.regular, lineHeight: 22 },
   muted: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, lineHeight: 18 },
   strong: { color: KARELA.color.textPrimary, fontFamily: KARELA.font.bold },
@@ -80,15 +84,16 @@ export const g = StyleSheet.create({
   progressLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginTop: 6 },
   rowButtons: { flexDirection: "row", gap: KARELA.space.sm, flexWrap: "wrap", marginTop: KARELA.space.md },
   panel: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.md,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
+    backgroundColor: KARELA.glass.fill,
+    borderRadius: KARELA.corner.card,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
     padding: KARELA.space.lg,
   },
   stats: { flexDirection: "row", marginTop: KARELA.space.md },
   stat: { flex: 1, paddingVertical: KARELA.space.sm },
-  statRule: { borderLeftWidth: 1, borderLeftColor: KARELA.color.line, paddingLeft: KARELA.space.md },
+  statRule: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: KARELA.glass.edge, paddingLeft: KARELA.space.md },
   statNum: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h1, fontFamily: KARELA.font.black },
   statLabel: { color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular, marginTop: 2 },
   empty: { color: KARELA.color.textMuted, fontSize: KARELA.size.body, fontFamily: KARELA.font.regular, lineHeight: 22, paddingVertical: KARELA.space.md },
