@@ -56,6 +56,8 @@ interface Permissions {
 
 const DELETE_WORD = "DELETE";
 
+const STUDY_LABEL = { none: "Not in a study", adaptive: "Adaptive Ghost", static: "Static Ghost (control)" } as const;
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { profile, user, logout, reloadProfile } = useAuth();
@@ -395,6 +397,28 @@ export default function SettingsScreen() {
             valueTone={cameraValue.tone}
             onPress={() =>
               askOrOpenSettings(perms?.camera, ImagePicker.requestCameraPermissionsAsync)
+            }
+            last
+          />
+        </SettingsGroup>
+
+        {/* RQ1 study arm. Set once by the research team; local to this phone. */}
+        <SettingsGroup
+          title="Research study"
+          footnote="Only change this if the Karela research team asks you to. The control group keeps the same Ghost for the whole study."
+        >
+          <SettingsRow
+            icon="flask-outline"
+            label="Study group"
+            value={STUDY_LABEL[local?.studyGroup ?? "none"]}
+            onPress={() =>
+              Alert.alert("Study group", "Pick the group the research team gave you.", [
+                ...(["none", "adaptive", "static"] as const).map((g) => ({
+                  text: STUDY_LABEL[g],
+                  onPress: () => updateLocalSettings({ studyGroup: g }),
+                })),
+                { text: "Cancel", style: "cancel" as const },
+              ])
             }
             last
           />

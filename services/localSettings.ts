@@ -24,6 +24,13 @@ export interface LocalSettings {
   /** Hour of the reminder, 24h clock. Always outside Quiet Hours. */
   reminderHour: number;
   privacyZones: PrivacyZone[];
+  /**
+   * Research study arm, set once by the research team when a participant
+   * joins (RQ1). "static" keeps the control group on the static
+   * personal-best Ghost for the whole study; "adaptive" and "none" use the
+   * normal Ghost (adaptive from the third run).
+   */
+  studyGroup: "none" | "adaptive" | "static";
 }
 
 /** aboutkarela.md "User Privacy Controls": up to 5 zones, 100 m radius. */
@@ -43,6 +50,7 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   reminderEnabled: false,
   reminderHour: 17,
   privacyZones: [],
+  studyGroup: "none",
 };
 
 const KEY = "karela.localSettings.v1";
@@ -53,6 +61,7 @@ const listeners = new Set<(s: LocalSettings) => void>();
 const sanitize = (raw: any): LocalSettings => {
   const s = { ...DEFAULT_LOCAL_SETTINGS, ...(raw || {}) };
   if (!REMINDER_HOURS.includes(s.reminderHour)) s.reminderHour = DEFAULT_LOCAL_SETTINGS.reminderHour;
+  if (!["none", "adaptive", "static"].includes(s.studyGroup)) s.studyGroup = "none";
   s.privacyZones = Array.isArray(s.privacyZones)
     ? s.privacyZones
         .filter((z: any) => Number.isFinite(z?.latitude) && Number.isFinite(z?.longitude))

@@ -14,13 +14,21 @@
  * 4. Reinforcement Calibration: Adjusts the model after each new run
  *
  * Key Formula:
- *   P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue))
+ *   P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue) / 60)
  *
  * Where:
  *   P(t)       = predicted pace at elapsed time t (meters/second)
  *   P_baseline = sustainable baseline pace from rolling aggregation
- *   λ          = individual decay rate (steepness of fatigue onset)
+ *   λ          = individual decay rate, PER MINUTE after fatigue onset
  *   t_fatigue  = fatigue onset time (seconds into run where decay begins)
+ *
+ * Units (changed 2026-11-30): λ is per minute. With λ per second, the
+ * smallest allowed value (0.001) predicted 30% of baseline 20 minutes after
+ * fatigue, and the default (0.01) a near stop within 5 minutes. Per minute,
+ * 0.01 means about 82% of baseline 20 minutes after fatigue onset.
+ *
+ * Calibration (Eqs. 13 to 15) is kept as bounded correction factors that
+ * survive the daily rebuild from the 28-day window (see applyCalibration).
  */
 
 // ============================================================
@@ -52,12 +60,25 @@ export interface PaceSegment {
 
 export interface DecayModel {
   P_baseline: number;    // meters/second — sustainable pace
-  lambda: number;        // decay rate (higher = faster fatigue)
+  lambda: number;        // decay rate per minute (higher = faster fatigue)
   t_fatigue: number;     // seconds — onset of decay
   confidence: number;    // 0-1, how reliable this model is
   lastUpdated: number;   // epoch ms
+  /**
+   * Corrections learned by calibrateModel (Eqs. 13 to 15), kept across the
+   * daily rebuild: baseline and λ as multipliers, fatigue onset as seconds.
+   */
+  calibration?: Calibration;
   runCount: number;      // how many runs contributed to this model
 }
+
+export interface Calibration {
+  baseline: number;  // multiplier on P_baseline
+  lambda: number;    // multiplier on λ
+  fatigueS: number;  // seconds added to t_fatigue
+}
+
+export const NO_CALIBRATION: Calibration = { baseline: 1, lambda: 1, fatigueS: 0 };
 
 export interface GhostWaypoint {
   latitude: number;
@@ -74,8 +95,13 @@ const MIN_RUNS_FOR_MODEL = 3;        // Minimum runs before adaptive ghost activ
 const ROLLING_WINDOW_DAYS = 28;      // 4-week rolling window
 const RECENCY_DECAY_ALPHA = 0.15;    // Exponential weight for recent weeks
 const LEARNING_RATE = 0.1;           // η — how quickly ghost adjusts per run
-const MIN_LAMBDA = 0.001;            // Floor for decay rate
-const MAX_LAMBDA = 0.05;             // Ceiling for decay rate
+const MIN_LAMBDA = 0.001;            // Floor for decay rate, per minute
+const MAX_LAMBDA = 0.05;             // Ceiling for decay rate, per minute
+const DEFAULT_LAMBDA = 0.01;         // Per minute, until there is data
+/** Bounds on the calibration corrections, so they can't drift without limit. */
+const CAL_BASELINE = { min: 0.85, max: 1.15 };
+const CAL_LAMBDA = { min: 0.5, max: 2 };
+const CAL_FATIGUE_S = { min: -300, max: 300 };
 const DEFAULT_T_FATIGUE = 600;       // Default: fatigue starts at 10 min
 const MIN_T_FATIGUE = 120;           // Minimum: 2 minutes
 const GHOST_AHEAD_FACTOR = 0.02;     // Ghost stays 2% ahead of the user's failure point
@@ -206,7 +232,7 @@ export const fitDecayModel = (
   baseline: number
 ): { lambda: number; t_fatigue: number } => {
   if (runs.length < MIN_RUNS_FOR_MODEL || baseline <= 0) {
-    return { lambda: 0.01, t_fatigue: DEFAULT_T_FATIGUE };
+    return { lambda: DEFAULT_LAMBDA, t_fatigue: DEFAULT_T_FATIGUE };
   }
 
   const lambdas: number[] = [];
@@ -259,7 +285,8 @@ export const fitDecayModel = (
       const ratio = segments[i].pace / baseline;
       if (ratio <= 0 || ratio >= 1) continue;
 
-      const estimatedLambda = -Math.log(ratio) / t_delta;
+      // t_delta is in seconds; λ is per minute.
+      const estimatedLambda = -Math.log(ratio) / (t_delta / 60);
       if (estimatedLambda > 0 && estimatedLambda < MAX_LAMBDA * 2) {
         lambdaSum += estimatedLambda;
         lambdaCount++;
@@ -275,7 +302,7 @@ export const fitDecayModel = (
   const avgLambda =
     lambdas.length > 0
       ? lambdas.reduce((a, b) => a + b, 0) / lambdas.length
-      : 0.01;
+      : DEFAULT_LAMBDA;
 
   const avgFatigue =
     fatigueOnsets.length > 0
@@ -291,28 +318,46 @@ export const fitDecayModel = (
 /**
  * Builds the full Decay Model from historical runs.
  */
-export const buildDecayModel = (runs: HistoricalRun[]): DecayModel => {
+export const buildDecayModel = (runs: HistoricalRun[], calibration: Calibration = NO_CALIBRATION): DecayModel => {
   const baseline = computeRollingBaseline(runs);
   const { lambda, t_fatigue } = fitDecayModel(runs, baseline);
 
-  return {
-    P_baseline: baseline,
-    lambda,
-    t_fatigue,
-    confidence: Math.min(1, runs.length / 10), // Linearly grows to 1.0 at 10 runs
-    lastUpdated: Date.now(),
-    runCount: runs.length,
-  };
+  return applyCalibration(
+    {
+      P_baseline: baseline,
+      lambda,
+      t_fatigue,
+      confidence: Math.min(1, runs.length / 10), // Linearly grows to 1.0 at 10 runs
+      lastUpdated: Date.now(),
+      runCount: runs.length,
+    },
+    calibration,
+  );
 };
+
+/**
+ * Applies the stored calibration to a freshly fitted model. The fit comes
+ * from the last 28 days; calibration is what the reinforcement step learned
+ * on top of it, so a rebuild no longer erases it.
+ */
+export const applyCalibration = (fitted: DecayModel, cal: Calibration): DecayModel => ({
+  ...fitted,
+  P_baseline: fitted.P_baseline * cal.baseline,
+  lambda: Math.max(MIN_LAMBDA, Math.min(MAX_LAMBDA, fitted.lambda * cal.lambda)),
+  t_fatigue: Math.max(MIN_T_FATIGUE, fitted.t_fatigue + cal.fatigueS),
+  calibration: cal,
+});
+
+const clamp = (v: number, b: { min: number; max: number }) => Math.max(b.min, Math.min(b.max, v));
 
 /**
  * The core decay function.
  * Returns predicted pace (m/s) at elapsed time t (seconds).
  *
- * P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue))
+ * P(t) = P_baseline × e^(−λ × max(0, t − t_fatigue) / 60)   (t in seconds, λ per minute)
  */
 export const predictPace = (model: DecayModel, t: number): number => {
-  const decay = Math.exp(-model.lambda * Math.max(0, t - model.t_fatigue));
+  const decay = Math.exp((-model.lambda * Math.max(0, t - model.t_fatigue)) / 60);
   return model.P_baseline * decay;
 };
 
@@ -422,31 +467,38 @@ export const calibrateModel = (
 
   const avgDelta = totalDelta / segCount;
 
-  // Adjust baseline: if user consistently beats prediction, nudge up
-  const newBaseline = currentModel.P_baseline * (1 + LEARNING_RATE * avgDelta);
+  // Eq. 13: baseline nudged by the learning rate times the average delta.
+  const baselineFactor = 1 + LEARNING_RATE * avgDelta;
+  // Eq. 14: decay faster if underperforming, slower if beating the prediction.
+  const lambdaFactor = avgDelta < 0 ? 1.05 : 0.97;
+  // Eq. 15: fatigue onset shifted by observed timing, 30 s per unit shift.
+  const fatigueAdjust = fatigueShift * LEARNING_RATE * 30;
 
-  // Adjust lambda: if user decays faster than predicted, increase lambda
-  const lambdaAdjust = avgDelta < 0 ? 1.05 : 0.97; // Decay faster if underperforming
-  const newLambda = Math.max(
-    MIN_LAMBDA,
-    Math.min(MAX_LAMBDA, currentModel.lambda * lambdaAdjust)
-  );
-
-  // Adjust fatigue onset: shift based on observed fatigue timing
-  const fatigueAdjust = fatigueShift * LEARNING_RATE * 30; // 30s per unit shift
-  const newTFatigue = Math.max(
-    MIN_T_FATIGUE,
-    currentModel.t_fatigue + fatigueAdjust
-  );
-
-  return {
-    P_baseline: newBaseline,
-    lambda: newLambda,
-    t_fatigue: newTFatigue,
-    confidence: Math.min(1, (currentModel.runCount + 1) / 10),
-    lastUpdated: Date.now(),
-    runCount: currentModel.runCount + 1,
+  // The corrections accumulate in `calibration` (bounded), and the model is
+  // the uncalibrated fit with the new corrections applied, so the next daily
+  // rebuild re-applies them instead of erasing them.
+  const prev = currentModel.calibration ?? NO_CALIBRATION;
+  const cal: Calibration = {
+    baseline: clamp(prev.baseline * baselineFactor, CAL_BASELINE),
+    lambda: clamp(prev.lambda * lambdaFactor, CAL_LAMBDA),
+    fatigueS: clamp(prev.fatigueS + fatigueAdjust, CAL_FATIGUE_S),
   };
+  const fitted: DecayModel = {
+    ...currentModel,
+    P_baseline: currentModel.P_baseline / prev.baseline,
+    lambda: currentModel.lambda / prev.lambda,
+    t_fatigue: currentModel.t_fatigue - prev.fatigueS,
+  };
+
+  return applyCalibration(
+    {
+      ...fitted,
+      confidence: Math.min(1, (currentModel.runCount + 1) / 10),
+      lastUpdated: Date.now(),
+      runCount: currentModel.runCount + 1,
+    },
+    cal,
+  );
 };
 
 // ============================================================
