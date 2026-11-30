@@ -2,14 +2,15 @@ import { KarelaIcon, KarelaIconName } from "@/components/icons/KarelaIcon";
 import { KARELA } from "@/styles/designSystem";
 import { haptic, spring } from "@/styles/motion";
 import { Ionicons } from "@expo/vector-icons";
-import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/js-tabs";
 import React, { useEffect, useState } from "react";
-import { Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Glass } from "@/components/ui/Glass";
 import { PressableScale } from "@/components/ui/PressableScale";
 
 /**
@@ -19,11 +20,11 @@ import { PressableScale } from "@/components/ui/PressableScale";
  *
  * Like an iOS tab bar, switching tabs is instant: only the selection
  * indicator moves, with the snappy spring, and a selection haptic plays.
- * Run is the raised lime button: it opens the full-screen run (app/run.tsx)
+ * Run is the gradient button: it opens the full-screen run (app/run.tsx)
  * on top, so it isn't a tab.
  *
- * iOS gets the system blur material behind it; Android a solid surface
- * (a live blur is costly on low-end phones).
+ * The dock is live glass (components/ui/Glass.tsx): Liquid Glass on iOS 26,
+ * a blur on older iOS, a tinted fill on Android.
  */
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -76,16 +77,10 @@ export const DynamicDock = ({ state, navigateToTab }: BottomTabBarProps) => {
     }
   };
 
-  const Material = Platform.OS === "ios" ? BlurView : View;
-
   return (
     <View style={[styles.container, { paddingBottom: Math.max(insets.bottom - 6, KARELA.space.md) }]} pointerEvents="box-none">
-      <Material
-        {...(Platform.OS === "ios" ? { intensity: 60, tint: "dark" as const } : {})}
-        style={[styles.dock, Platform.OS !== "ios" && styles.dockSolid]}
-        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-        accessibilityRole="tablist"
-      >
+      <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityRole="tablist">
+      <Glass live radius={32} style={styles.dock}>
         {slot > 0 && activeName !== "run" ? (
           <Animated.View style={[styles.pillWrap, { width: slot }, pill]} pointerEvents="none">
             <View style={styles.pill} />
@@ -103,7 +98,14 @@ export const DynamicDock = ({ state, navigateToTab }: BottomTabBarProps) => {
                   accessibilityLabel="Start a run"
                   style={styles.run}
                 >
-                  <Ionicons name="play" size={24} color={KARELA.color.onBright} style={{ marginLeft: 3 }} />
+                  <LinearGradient
+                    colors={KARELA.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.runFill}
+                  >
+                    <Ionicons name="play" size={24} color={KARELA.color.onBright} style={{ marginLeft: 3 }} />
+                  </LinearGradient>
                 </PressableScale>
               </View>
             );
@@ -129,7 +131,8 @@ export const DynamicDock = ({ state, navigateToTab }: BottomTabBarProps) => {
             </Pressable>
           );
         })}
-      </Material>
+      </Glass>
+      </View>
     </View>
   );
 };
@@ -146,23 +149,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     height: 64,
-    borderRadius: 32,
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: "rgba(214,255,190,0.16)",
   },
-  dockSolid: { backgroundColor: "rgba(23,33,26,0.98)" },
   slot: { flex: 1, height: "100%", alignItems: "center", justifyContent: "center", gap: 2 },
   pillWrap: { position: "absolute", top: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
-  pill: { width: 56, height: 48, borderRadius: 24, backgroundColor: "rgba(124,242,5,0.12)" },
+  pill: { width: 56, height: 48, borderRadius: 24, borderCurve: "continuous", backgroundColor: "rgba(255,255,255,0.14)" },
   run: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: KARELA.color.brand,
-    alignItems: "center",
-    justifyContent: "center",
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    shadowColor: KARELA.color.aqua,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
   },
+  runFill: { flex: 1, borderRadius: 26, alignItems: "center", justifyContent: "center" },
   label: { fontFamily: KARELA.font.medium, fontSize: 11, lineHeight: 13, color: KARELA.color.textMuted },
   labelActive: { color: KARELA.color.textPrimary },
 });

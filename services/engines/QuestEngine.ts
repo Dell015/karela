@@ -307,13 +307,26 @@ const generateStreakQuest = (
 // CORE ENGINE
 // ============================================================
 
+/** One generation per user at a time: concurrent callers share the same run. */
+const inFlight = new Map<string, Promise<GenerationResult>>();
+
 export const QuestEngine = {
   /**
-   * Main generation entry point.
-   * Call this on dashboard load or when checking for fresh quests.
-   * Handles all frequencies in one pass.
+   * Main generation entry point. Only Home calls it (app/drawer/dashboard.tsx).
+   * If a run is already going for this user, callers get that same run,
+   * so two screens loading at once can't add the same quest twice.
    */
-  generateQuests: async (config: QuestEngineConfig): Promise<GenerationResult> => {
+  generateQuests: (config: QuestEngineConfig): Promise<GenerationResult> => {
+    const key = config.userId;
+    const running = inFlight.get(key);
+    if (running) return running;
+    const run = QuestEngine.runGeneration(config).finally(() => inFlight.delete(key));
+    inFlight.set(key, run);
+    return run;
+  },
+
+  /** Handles all frequencies in one pass. Use generateQuests, not this. */
+  runGeneration: async (config: QuestEngineConfig): Promise<GenerationResult> => {
     const { userId, stats, decayModel, runHistory } = config;
     const result: GenerationResult = { generated: [], skipped: [], errors: [] };
 
@@ -548,6 +561,8 @@ export const QuestEngine = {
     let expiredCount = 0;
 
     for (const mission of activeMissions) {
+      // A first-week quest stays until it's done; it carries over day to day.
+      if ((mission as any).onboarding_day) continue;
       const createdAt = new Date(mission.created_at).getTime();
       const frequency = (mission.frequency as QuestFrequency) || "daily";
       const maxAgeMs = EXPIRATION_HOURS[frequency] * 60 * 60 * 1000;

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui";
 import { WeatherTier } from "@/services/weatherSafety";
 import { KARELA } from "@/styles/designSystem";
 import { Ionicons } from "@expo/vector-icons";
@@ -75,9 +76,9 @@ export const TodayCard = ({
   }
 
   return (
-    <View style={styles.card}>
+    <Card style={styles.card}>
       <View style={styles.row}>
-        <View style={[styles.iconWell, { borderColor: tint }]}>
+        <View style={[styles.iconWell, { backgroundColor: tint + "24" }]}>
           <Ionicons name={icon} size={22} color={tint} />
         </View>
         <View style={{ flex: 1 }}>
@@ -97,36 +98,22 @@ export const TodayCard = ({
           <Button label="Open map" variant="link" size="sm" onPress={onOpenMap} />
         </View>
       )}
-    </View>
+    </Card>
   );
 };
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: KARELA.color.surface,
-    borderRadius: KARELA.radius.lg,
-    padding: KARELA.space.lg,
-    marginBottom: KARELA.space.xl,
-    borderWidth: 1,
-    borderColor: KARELA.color.lineSoft,
-  },
+  card: { marginBottom: KARELA.space.lg },
   row: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
   iconWell: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    borderWidth: 1.5,
     justifyContent: "center",
     alignItems: "center",
   },
-  title: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold },
-  sub: {
-    color: KARELA.color.textSecondary,
-    fontSize: KARELA.size.label,
-    fontFamily: KARELA.font.regular,
-    lineHeight: 18,
-    marginTop: 2,
-  },
+  title: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
+  sub: { ...KARELA.text.body, fontSize: 14, lineHeight: 19, color: KARELA.color.textSecondary, marginTop: 2 },
   action: { marginTop: KARELA.space.md, alignItems: "flex-start" },
   civicRow: {
     flexDirection: "row",
@@ -134,8 +121,8 @@ const styles = StyleSheet.create({
     gap: KARELA.space.sm,
     marginTop: KARELA.space.md,
     paddingTop: KARELA.space.md,
-    borderTopWidth: 1,
-    borderTopColor: KARELA.color.lineSoft,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: KARELA.glass.edge,
   },
   civicText: { flex: 1, color: KARELA.color.textPrimary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
 });

@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { Backdrop } from "./Backdrop";
 import { IconButton } from "./Button";
 
 /**
@@ -38,7 +39,7 @@ export const Sheet = ({
         <Text style={sheet.title} accessibilityRole="header">
           {title}
         </Text>
-        <IconButton icon="close" label="Close" onPress={onClose} size={32} />
+        <IconButton icon="close" label="Close" onPress={onClose} size={36} />
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {children}
@@ -47,7 +48,8 @@ export const Sheet = ({
   );
   return ios ? (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: KARELA.color.surface }}>
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: KARELA.color.bg }}>
+        <Backdrop />
         {body}
       </KeyboardAvoidingView>
     </Modal>
@@ -86,6 +88,9 @@ export const sheet = StyleSheet.create({
     backgroundColor: KARELA.color.surface,
     borderTopLeftRadius: KARELA.corner.hero,
     borderTopRightRadius: KARELA.corner.hero,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
     padding: KARELA.space.xl,
     paddingBottom: KARELA.space.xxxl,
     maxHeight: "90%",
@@ -96,7 +101,7 @@ export const sheet = StyleSheet.create({
     width: 36,
     height: 5,
     borderRadius: 3,
-    backgroundColor: KARELA.color.surfaceSoft,
+    backgroundColor: KARELA.color.line,
     marginBottom: KARELA.space.md,
   },
   head: {
@@ -121,15 +126,16 @@ export const sheet = StyleSheet.create({
     marginTop: 6,
   },
   input: {
-    backgroundColor: KARELA.color.bg,
+    backgroundColor: KARELA.glass.fill,
     borderRadius: KARELA.corner.control,
+    borderCurve: "continuous",
     paddingHorizontal: KARELA.space.md,
     minHeight: KARELA.tap,
     color: KARELA.color.textPrimary,
     fontSize: KARELA.size.body,
     fontFamily: KARELA.font.regular,
-    borderWidth: 1,
-    borderColor: KARELA.color.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
   },
   error: {
     color: KARELA.color.danger,

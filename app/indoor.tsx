@@ -4,7 +4,9 @@ import { useAuth } from "@/context/AuthContext";
 import {
   discardIndoorSession,
   elapsedSeconds,
+  durationText,
   formatClock,
+  MIN_INDOOR_SECONDS,
   getOpenIndoorSession,
   INDOOR_REWARDS,
   INDOOR_TYPES,
@@ -106,6 +108,21 @@ export default function IndoorScreen() {
 
   const finish = () => {
     if (!session) return;
+    if (elapsedSeconds(session) < MIN_INDOOR_SECONDS) {
+      Alert.alert("Too short to save", "Workouts under a minute aren't saved.", [
+        { text: "Keep going", style: "cancel" },
+        {
+          text: "Discard",
+          style: "destructive",
+          onPress: () => {
+            discardIndoorSession(session.id);
+            setSession(null);
+            setMode("pick");
+          },
+        },
+      ]);
+      return;
+    }
     stopIndoorSession(session.id);
     setMode("summary");
   };
@@ -192,7 +209,7 @@ export default function IndoorScreen() {
               ) : (
                 history.map((h) => {
                   const when = new Date(h.startedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-                  const dur = formatClock(Math.floor(h.bankedMs / 1000));
+                  const dur = durationText(Math.floor(h.bankedMs / 1000));
                   const extra = [
                     h.effort ? `effort ${h.effort} of 5` : null,
                     h.distanceM ? `${(h.distanceM / 1000).toFixed(1)} km entered by you` : null,

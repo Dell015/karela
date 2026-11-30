@@ -6,6 +6,7 @@
 import { KARELA } from "@/styles/designSystem";
 import { countUp, spring } from "@/styles/motion";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient as Gradient } from "expo-linear-gradient";
 import React, { useEffect } from "react";
 import { StyleSheet, Text, TextInput, TextStyle, View, ViewStyle } from "react-native";
 import Animated, {
@@ -28,12 +29,12 @@ type IconName = keyof typeof Ionicons.glyphMap;
 /* ---------- Tag: a small label, the only other place pills are used ---------- */
 
 const TAG_TONES = {
-  neutral: { bg: KARELA.color.surfaceSoft, fg: KARELA.color.textSecondary },
+  neutral: { bg: KARELA.glass.fill, fg: KARELA.color.textSecondary },
   brand: { bg: "rgba(124,242,5,0.14)", fg: KARELA.color.brand },
   reward: { bg: "rgba(255,214,10,0.14)", fg: KARELA.color.gold },
   civic: { bg: "rgba(255,159,28,0.14)", fg: KARELA.color.civic },
   danger: { bg: "rgba(255,77,109,0.14)", fg: KARELA.color.danger },
-  ghost: { bg: "rgba(0,245,212,0.12)", fg: "#00F5D4" },
+  ghost: { bg: "rgba(0,245,212,0.12)", fg: KARELA.color.aqua },
 } as const;
 
 export const Tag = ({
@@ -58,9 +59,10 @@ export const Tag = ({
 
 /* ---------- ProgressBar: fills with the smooth spring ---------- */
 
+/** Fills with the Karela gradient unless a role colour is passed (gold for rewards, orange for civic). */
 export const ProgressBar = ({
   value,
-  color = KARELA.color.brand,
+  color,
   height = 6,
   style,
 }: {
@@ -87,12 +89,16 @@ export const ProgressBar = ({
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
     >
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: color, borderRadius: height / 2 }, fill]} />
+      <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: height / 2, overflow: "hidden" }, color ? { backgroundColor: color } : null, fill]}>
+        {color ? null : (
+          <Gradient colors={KARELA.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={StyleSheet.absoluteFill} />
+        )}
+      </Animated.View>
     </View>
   );
 };
 
-/* ---------- ProgressRing: the level ring, the app's one gradient ---------- */
+/* ---------- ProgressRing: the level ring, filled with the Karela gradient ---------- */
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -101,7 +107,7 @@ export const ProgressRing = ({
   size = 64,
   stroke = 6,
   children,
-  colors = [KARELA.color.brand, "#00F5D4"],
+  colors = KARELA.gradient,
 }: {
   value: number;
   size?: number;
@@ -126,7 +132,7 @@ export const ProgressRing = ({
             <Stop offset="1" stopColor={colors[1]} />
           </LinearGradient>
         </Defs>
-        <Circle cx={size / 2} cy={size / 2} r={r} stroke={KARELA.color.surfaceSoft} strokeWidth={stroke} fill="none" />
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={KARELA.color.lineSoft} strokeWidth={stroke} fill="none" />
         <AnimatedCircle
           cx={size / 2}
           cy={size / 2}
@@ -237,7 +243,7 @@ export const EmptyState = ({
     {icon ? <Ionicons name={icon} size={28} color={KARELA.color.textMuted} /> : null}
     <Text style={s.emptyTitle}>{title}</Text>
     {body ? <Text style={s.emptyBody}>{body}</Text> : null}
-    {action && onAction ? <Button label={action} size="sm" onPress={onAction} style={{ marginTop: KARELA.space.md, alignSelf: "center" }} /> : null}
+    {action && onAction ? <Button label={action} variant="secondary" size="sm" onPress={onAction} style={{ marginTop: KARELA.space.md, alignSelf: "center" }} /> : null}
   </View>
 );
 
@@ -256,7 +262,7 @@ export const Skeleton = ({ height = 16, width = "100%", radius = 8, style }: {
     o.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.quad) }), -1, true);
   }, [o, reduceMotion]);
   const a = useAnimatedStyle(() => ({ opacity: o.value }));
-  return <Animated.View style={[{ height, width, borderRadius: radius, backgroundColor: KARELA.color.surfaceAlt }, a, style]} />;
+  return <Animated.View style={[{ height, width, borderRadius: radius, backgroundColor: KARELA.color.lineSoft }, a, style]} />;
 };
 
 const s = StyleSheet.create({
@@ -268,9 +274,10 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
   },
   tagText: { fontFamily: KARELA.font.bold, fontSize: 12, lineHeight: 16 },
-  track: { backgroundColor: KARELA.color.surfaceSoft, overflow: "hidden", width: "100%" },
+  track: { backgroundColor: KARELA.color.line, overflow: "hidden", width: "100%" },
   number: { padding: 0, margin: 0, color: KARELA.color.textPrimary, ...KARELA.text.statSm },
   statLabel: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: 2 },
   empty: { alignItems: "center", paddingVertical: KARELA.space.xxl, paddingHorizontal: KARELA.space.xl, gap: 6 },

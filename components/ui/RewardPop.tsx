@@ -68,7 +68,7 @@ export function RewardPop({
 }
 
 const s = StyleSheet.create({
-  layer: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", zIndex: 100 },
+  layer: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", zIndex: 100 },
   card: { paddingHorizontal: 28, paddingVertical: 22, alignItems: "center", gap: 6, minWidth: 220 },
   title: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
   reward: { ...KARELA.text.statSm, color: KARELA.color.gold },
