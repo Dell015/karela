@@ -134,6 +134,7 @@ export default function TerritoryMapScreen() {
         customMapStyle={buffs.guild_map_theme ? bayanihanMapStyle : ghostMapStyle}
         initialRegion={FALLBACK_REGION}
         showsUserLocation={false}
+        showsCompass={false}
         showsMyLocationButton={false}
         toolbarEnabled={false}
         onMapReady={() => setMapReady(true)}

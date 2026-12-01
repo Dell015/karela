@@ -77,6 +77,7 @@ export const HomeMapCard = ({
               customMapStyle={ghostMapStyle}
               style={StyleSheet.absoluteFill}
               showsUserLocation
+              showsCompass={false}
               tintColor={KARELA.color.brand}
               scrollEnabled={false}
               zoomEnabled={false}

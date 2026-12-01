@@ -639,6 +639,9 @@ export default function MapScreen() {
         onRegionChangeComplete={handleRegionChange}
         customMapStyle={buffs.guild_map_theme ? bayanihanMapStyle : ghostMapStyle}
         showsUserLocation={false}
+        // The app has its own north button; hide Apple's and Google's compass,
+        // which appeared under the top-right buttons when the map rotated.
+        showsCompass={false}
         showsMyLocationButton={false}
         initialRegion={{
           latitude: currentLocation.latitude,
