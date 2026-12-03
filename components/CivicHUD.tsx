@@ -139,7 +139,7 @@ export const CivicHUD = ({
 
   return (
     <>
-      {/* Report button: an orange-tinted glass capsule. No looping pulse; the badge says when a report nearby needs someone. */}
+      {/* Report button: a solid civic-orange capsule like the other coloured buttons. No looping pulse; the badge says when a report nearby needs someone. */}
       <View style={[styles.fabWrap, { bottom: isRacing ? 150 : READY_CLEARANCE }]}>
         <PressableScale
           kind="button"
@@ -158,10 +158,11 @@ export const CivicHUD = ({
                 : "Report a problem"
           }
         >
-          <Glass live radius={KARELA.corner.pill} style={[styles.fab, !suppressed && styles.fabCivic]}>
-            <Ionicons name={suppressed ? "lock-closed" : "camera"} size={18} color={suppressed ? C.textMuted : C.civic} />
+          <View style={[styles.fab, suppressed ? styles.fabOff : styles.fabOn]}>
+            {!suppressed && <View pointerEvents="none" style={styles.fabSheen} />}
+            <Ionicons name={suppressed ? "lock-closed" : "camera"} size={18} color={suppressed ? C.textMuted : C.onBright} />
             <Text style={[styles.fabText, suppressed && styles.fabTextMuted]}>{suppressed ? "Paused" : "Report"}</Text>
-          </Glass>
+          </View>
         </PressableScale>
 
         {needsCheckCount > 0 && !suppressed && (
@@ -231,9 +232,22 @@ const styles = StyleSheet.create({
     gap: SP.sm,
     height: 48,
     paddingHorizontal: SP.lg,
+    borderRadius: KARELA.corner.pill,
+    borderCurve: "continuous",
+    overflow: "hidden",
   },
-  fabCivic: { borderColor: "rgba(255,159,28,0.45)" },
-  fabText: { ...KARELA.text.headline, fontSize: 16, color: C.civic },
+  fabOn: { backgroundColor: C.civic },
+  fabOff: { backgroundColor: C.cancel, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border },
+  // The thin light line along the top edge every coloured button has.
+  fabSheen: {
+    position: "absolute",
+    top: 0,
+    left: 16,
+    right: 16,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "rgba(255,255,255,0.55)",
+  },
+  fabText: { ...KARELA.text.headline, fontSize: 16, color: C.onBright },
   fabTextMuted: { color: C.textMuted },
   fabBadge: {
     position: "absolute",
@@ -245,12 +259,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 6,
-    backgroundColor: C.civic,
+    backgroundColor: KARELA.color.bg,
     borderWidth: 2,
-    borderColor: KARELA.color.bg,
+    borderColor: C.civic,
   },
   fabBadgeText: {
-    color: C.onBright,
+    color: C.civic,
     fontSize: KARELA.size.caption,
     lineHeight: 14,
     fontFamily: FONT.black,

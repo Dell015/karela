@@ -116,6 +116,8 @@ export const styles = StyleSheet.create({
   compassButton: { top: 50 },
   ghostButton: { top: 108 },
   flagSpawner: { top: 166 },
+  // Mirrors the Report button on the left, above the run controls.
+  recenterWrap: { position: "absolute", right: KARELA.space.lg, bottom: 150, zIndex: 50 },
 
   backButton: {
     position: "absolute",

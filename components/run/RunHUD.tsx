@@ -42,6 +42,9 @@ export const GPS_COLOR: Record<Gps, string> = {
   weak: KARELA.color.civic,
 };
 
+/** "40 m" under a kilometre, "1.2 km" past it. */
+const gapText = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
+
 const resize = LinearTransition.springify().duration(380).dampingRatio(1);
 const appear = FadeIn.duration(180).delay(80);
 const vanish = FadeOut.duration(120);
@@ -56,6 +59,7 @@ export const RunHUD = ({
   inVehicle,
   flags,
   resonance,
+  ghostGapM,
 }: {
   meters: number;
   seconds: number;
@@ -70,6 +74,8 @@ export const RunHUD = ({
   flags?: { reached: number; total: number };
   /** Resonance role and stamina (0 to 1), shown in the expanded panel. */
   resonance?: { role: CivicRole; stamina: number };
+  /** Metres ahead of your ghost (negative: behind). null when not racing one. */
+  ghostGapM?: number | null;
 }) => {
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
@@ -105,6 +111,14 @@ export const RunHUD = ({
 
   const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${resonance ? ` ${ROLE_CONFIG[resonance.role].label}, ${Math.round(resonance.stamina * 100)} percent stamina.` : ""}${paused ? " Paused." : ""}`;
   const timeColor = paused ? { color: KARELA.color.gold } : null;
+  const ghost =
+    ghostGapM === null || ghostGapM === undefined
+      ? null
+      : Math.abs(ghostGapM) < 5
+        ? { text: "Level with your ghost", color: KARELA.color.aqua }
+        : ghostGapM > 0
+          ? { text: `You're ${gapText(ghostGapM)} ahead of your ghost`, color: KARELA.color.brand }
+          : { text: `Ghost is ${gapText(-ghostGapM)} ahead`, color: KARELA.color.aqua };
 
   return (
     <View style={[s.wrap, { top: insets.top + KARELA.space.sm }]} pointerEvents="box-none">
@@ -199,6 +213,13 @@ export const RunHUD = ({
                     <Text style={s.label}>Avg /km</Text>
                   </View>
                 </Animated.View>
+              )}
+
+              {ghost && (
+                <View style={s.status}>
+                  <Ionicons name="flash" size={16} color={ghost.color} />
+                  <Text style={[s.statusText, { color: ghost.color }]}>{ghost.text}</Text>
+                </View>
               )}
 
               {status && (

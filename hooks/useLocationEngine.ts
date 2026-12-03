@@ -31,7 +31,11 @@ const getDistance = (
   return R * c;
 };
 
-export const useLocationEngine = (savedGhostData: any[]) => {
+/**
+ * @param getElapsedMs race time without pauses (from the Run screen's clock),
+ *   so the ghost waits while you're paused instead of running on.
+ */
+export const useLocationEngine = (savedGhostData: any[], getElapsedMs?: () => number) => {
   const { isPhysicallyMoving, stepCount } = useMotionShield();
 
   const [path, setPath] = useState<
@@ -46,6 +50,10 @@ export const useLocationEngine = (savedGhostData: any[]) => {
   const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
 
   const raceStartTimeRef = useRef<number | null>(null);
+  const elapsedRef = useRef(getElapsedMs);
+  useEffect(() => {
+    elapsedRef.current = getElapsedMs;
+  });
   const lastHeadingRef = useRef(0);
   const isRacingRef = useRef(isRacing);
   const isMovingRef = useRef(isPhysicallyMoving);
@@ -170,7 +178,7 @@ export const useLocationEngine = (savedGhostData: any[]) => {
     if (isRacing && savedGhostData && savedGhostData.length > 0) {
       ghostTimer = setInterval(() => {
         if (!raceStartTimeRef.current) return;
-        const userElapsedMs = Date.now() - raceStartTimeRef.current;
+        const userElapsedMs = elapsedRef.current ? elapsedRef.current() : Date.now() - raceStartTimeRef.current;
         const pos = GhostEngine.getGhostPosition(savedGhostData, userElapsedMs);
         if (pos) {
           setGhostPosition({ latitude: pos.latitude, longitude: pos.longitude });

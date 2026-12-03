@@ -16,6 +16,7 @@ import MapView, { Circle, Marker, Polyline, Region } from "react-native-maps";
 import { CivicHUD } from "@/components/CivicHUD";
 import { GPS_COLOR, GPS_LABEL, gpsQuality, RunHUD } from "@/components/run/RunHUD";
 import { UserMarker } from "@/components/run/UserMarker";
+import { GhostEngine } from "@/services/tracker/GhostEngine";
 import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
@@ -96,6 +97,11 @@ export default function MapScreen() {
   // --- GHOST STATE ---
   const [isGhostEnabled, setIsGhostEnabled] = useState(false);
   const [activeGhostData, setActiveGhostData] = useState<any[]>([]);
+  // Off when the ghost's route starts far from here: then it races by
+  // distance only and isn't drawn on a map it never ran on.
+  const [ghostOnMap, setGhostOnMap] = useState(true);
+  // When the runner last dragged the map during a run (shows "Recenter").
+  const [movedMapAt, setMovedMapAt] = useState<number | null>(null);
 
   // --- CIVIC STATE ---
   const [nearbyNodes, setNearbyNodes] = useState<CivicNode[]>([]);
@@ -113,7 +119,7 @@ export default function MapScreen() {
     gpsAccuracy,
     setIsRacing,
     setPath,
-  } = useLocationEngine(activeGhostData);
+  } = useLocationEngine(activeGhostData, currentElapsedMs);
 
   const {
     checkpoints,
@@ -137,6 +143,14 @@ export default function MapScreen() {
   const lastPoint = path[path.length - 1];
   const inVehicle = !!lastPoint?.isVehicle && !isPaused;
   const avgPaceS = paceFor(physicalMeters, elapsedTime);
+
+  // Ghost: the lines to draw (no rides, no straight jumps), and the gap.
+  // Positive gap: you're ahead of your ghost.
+  const ghostRoute = useMemo(() => GhostEngine.splitRoute(activeGhostData), [activeGhostData]);
+  const ghostGapM =
+    isGhostEnabled && isRacing && activeGhostData.length > 1
+      ? physicalMeters - GhostEngine.getGhostDistance(activeGhostData, elapsedTime * 1000)
+      : null;
 
   // --- SHOP AND GUILD: trail colour, map theme, landmark zones ---
   const buffs = useBuffs();
@@ -260,7 +274,24 @@ export default function MapScreen() {
     finishRun();
   };
 
-  // --- FIXED GHOST LOGIC ---
+  // --- GHOST ---
+  // A ghost only appears on the map when its route starts near you (it ran
+  // here). Elsewhere you still race it by distance, shown in the panel.
+  const GHOST_NEAR_M = 300;
+  const armGhost = (data: any[]) => {
+    const away = currentLocation ? GhostEngine.startDistance(data, currentLocation) : 0;
+    const near = away <= GHOST_NEAR_M;
+    setGhostOnMap(near);
+    setActiveGhostData(data);
+    setIsGhostEnabled(true);
+    if (!near) {
+      Alert.alert(
+        "Your ghost ran somewhere else",
+        `Its route starts ${kmText(away)} km from here, so it won't show on the map. You'll still race it by distance: the panel shows how far ahead or behind you are.`,
+      );
+    }
+  };
+
   const toggleGhost = () => {
     if (!isGhostEnabled) {
       // Try adaptive ghost system first (falls back to PB → Ani Pacer)
@@ -279,8 +310,7 @@ export default function MapScreen() {
               longitude: Number(p.longitude),
               timestamp: Number(p.timestamp),
             }));
-            setActiveGhostData(parsedPath);
-            setIsGhostEnabled(true);
+            armGhost(parsedPath);
           } catch (e) {
             console.error("Ghost parse error", e);
             Alert.alert("Couldn't load your ghost", "Try again, or race without a ghost.");
@@ -298,8 +328,7 @@ export default function MapScreen() {
           longitude: wp.longitude,
           timestamp: wp.elapsedMs ?? wp.timestamp ?? 0,
         }));
-        setActiveGhostData(ghostData);
-        setIsGhostEnabled(true);
+        armGhost(ghostData);
 
         if (ghostResult.type === "adaptive") {
           console.log(
@@ -337,8 +366,36 @@ export default function MapScreen() {
     }
     // The user moved the map by hand: pause auto-follow for a while.
     // Runs on a map event, never during render (the purity rule cannot tell).
-    // eslint-disable-next-line react-hooks/purity
-    if (details?.isGesture) lastInteractionTime.current = Date.now();
+    if (details?.isGesture) {
+      // eslint-disable-next-line react-hooks/purity
+      const now = Date.now();
+      lastInteractionTime.current = now;
+      if (isRacing) setMovedMapAt(now);
+    }
+  };
+
+  // "Recenter" shows after you drag the map mid-run and hides once the
+  // camera would snap back to you by itself anyway.
+  useEffect(() => {
+    if (movedMapAt === null) return;
+    const t = setTimeout(() => setMovedMapAt(null), Math.max(0, SNAP_BACK_DELAY - (Date.now() - movedMapAt)));
+    return () => clearTimeout(t);
+  }, [movedMapAt]);
+
+  const recenter = () => {
+    lastInteractionTime.current = 0;
+    setMovedMapAt(null);
+    if (currentLocation && mapRef.current) {
+      mapRef.current.animateCamera(
+        {
+          center: { latitude: currentLocation.latitude, longitude: currentLocation.longitude },
+          heading: compassHeading,
+          pitch: 55,
+          zoom: 20,
+        },
+        { duration: 600 },
+      );
+    }
   };
 
   const confirmPlacement = () => {
@@ -358,6 +415,13 @@ export default function MapScreen() {
     const now = Date.now();
     const pausedNow = pauseStartRef.current ? now - pauseStartRef.current : 0;
     return Math.max(0, Math.floor((now - startedAtRef.current - pausedMsRef.current - pausedNow) / 1000));
+  }
+  /** Race time in ms without pauses, for the ghost. */
+  function currentElapsedMs() {
+    if (!startedAtRef.current) return 0;
+    const now = Date.now();
+    const pausedNow = pauseStartRef.current ? now - pauseStartRef.current : 0;
+    return Math.max(0, now - startedAtRef.current - pausedMsRef.current - pausedNow);
   }
   function tickClock() {
     setElapsedTime(currentElapsed());
@@ -464,7 +528,7 @@ export default function MapScreen() {
         currentSpeedMps: (currentSpeed || 0) / 3.6, // km/h → m/s
         averageSpeedMps: avgSpeed,
         totalDistanceM: physicalMeters,
-        isGhostAhead: false,
+        isGhostAhead: ghostGapM !== null && ghostGapM < 0,
       };
       setResonance(getResonanceState(runContext, null, nearbyNodes.length));
     };
@@ -472,7 +536,7 @@ export default function MapScreen() {
     computeResonance(); // immediate
     const interval = setInterval(computeResonance, 5000); // every 5s
     return () => clearInterval(interval);
-  }, [isRacing, elapsedTime, physicalMeters, currentSpeed, nearbyNodes.length]);
+  }, [isRacing, elapsedTime, physicalMeters, currentSpeed, nearbyNodes.length, ghostGapM]);
 
   // --- CIVIC NODES (Fetch nearby nodes periodically) ---
   useEffect(() => {
@@ -678,11 +742,12 @@ export default function MapScreen() {
 
         {/* --- GHOST ENGINE LAYER --- */}
         {/* GHOST LINE (The static path of the saved run) */}
-        {isGhostEnabled && activeGhostData.length > 1 && (
+        {isGhostEnabled && ghostOnMap && ghostRoute.map((seg, i) => (
           <Polyline
-            coordinates={activeGhostData}
+            key={`ghost-${i}`}
+            coordinates={seg}
             strokeColor="rgba(0,245,212,0.55)"
-            strokeColors={androidStrokeColors(activeGhostData.length, "rgba(0,245,212,0.55)")}
+            strokeColors={androidStrokeColors(seg.length, "rgba(0,245,212,0.55)")}
             strokeWidth={4}
             lineCap="round"
             lineJoin="round"
@@ -691,10 +756,10 @@ export default function MapScreen() {
             lineDashPattern={[5, 10]}
             geodesic={true}
           />
-        )}
+        ))}
 
         {/* GHOST MARKER (The actual moving ghost) */}
-        {isGhostEnabled && ghostPosition && (
+        {isGhostEnabled && ghostOnMap && ghostPosition && (
           <Marker
             coordinate={ghostPosition}
             anchor={{ x: 0.5, y: 0.5 }}
@@ -889,6 +954,7 @@ export default function MapScreen() {
           gps={gpsQuality(gpsAccuracy, !!currentLocation)}
           paused={isPaused}
           inVehicle={inVehicle}
+          ghostGapM={ghostGapM}
           resonance={resonance ? { role: resonance.currentRole, stamina: resonance.staminaScore } : undefined}
           flags={
             checkpoints.length > 0
@@ -946,6 +1012,13 @@ export default function MapScreen() {
         }
         onSubmitReport={handleCivicReport}
       />
+      )}
+
+      {/* RECENTER: back to you after looking around the map mid-run */}
+      {isRacing && movedMapAt !== null && !placing && (
+        <View style={styles.recenterWrap}>
+          <IconButton icon="locate" label="Back to my location" tone="brand" size={52} onPress={recenter} />
+        </View>
       )}
 
       {/* NODE DETAIL MODAL */}
