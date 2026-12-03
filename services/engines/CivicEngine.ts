@@ -67,14 +67,28 @@ export interface CivicReport {
   created_at: string;
 }
 
+export type CivicRewardNote =
+  | "paid"
+  | "pending"
+  | "not_independent"
+  | "unpaid_category"
+  | "daily_limit"
+  | "already_paid";
+
 export interface SubmitReportResult {
   success: boolean;
   report_id?: string;
   node_id?: string;
   consensus_reached?: boolean;
   node_status?: NodeStatus;
-  /** Paid by the server (supabase/15_server_rewards.sql). Missing before 15. */
-  reward?: { xp: number; gems: number };
+  /**
+   * Paid by the server (supabase/15_server_rewards.sql). Missing before 15.
+   * From 18 on it's always there, with a note: nothing is paid until the
+   * report is verified by independent people (supabase/18_civic_anti_farming.sql).
+   */
+  reward?: { xp: number; gems: number; note?: CivicRewardNote };
+  /** 18: whether this report counts toward the 3 independent reporters. */
+  counted?: boolean;
   error?: string;
   message?: string;
 }

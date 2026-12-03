@@ -573,7 +573,30 @@ export default function MapScreen() {
       compassHeading
     );
 
-    if (result.success) {
+    if (result.success && result.reward?.note) {
+      // supabase/18_civic_anti_farming.sql: the server pays only once a
+      // report is verified by independent people, and never for trash.
+      const r = result.reward;
+      const count = result.node_id ? await getNodeReportCount(result.node_id) : null;
+      const progress = count != null ? describeConsensus(count) : "It stays pending until 3 people nearby report it.";
+      if (r.xp > 0) await reloadProfile();
+      const boost = civicXpMultiplier(buffs) > 1 && r.xp > 0 ? "\nBayanihan Boost: +25% XP" : "";
+      const verified = !!result.consensus_reached;
+      const title = verified ? "Report verified" : "Report sent";
+      const body =
+        category === "trash"
+          ? "Trash reports don't earn XP or Gems, so nobody gains from littering. Thanks for keeping the street clean."
+          : r.note === "paid"
+            ? `Neighbours confirmed this issue.\n+${r.xp} XP, +${r.gems} Gems${boost}`
+            : r.note === "not_independent"
+              ? "Reports from the same squad or guild, or sent close together, count as one. This one doesn't add to the count."
+              : r.note === "daily_limit"
+                ? "You've had 3 paid reports today. This one still helps verify the issue."
+                : verified
+                  ? "Neighbours confirmed this issue."
+                  : `${progress}\nYou'll earn XP and Gems once 2 other runners confirm it.`;
+      Alert.alert(title, body);
+    } else if (result.success) {
       // With supabase/15_server_rewards.sql the server has paid already
       // (result.reward); before it, the phone pays the same amounts.
       const boost = civicXpMultiplier(buffs);
