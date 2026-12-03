@@ -104,7 +104,7 @@ export const RunHUD = ({
           </View>
           <View style={[s.subItem, { alignItems: "flex-end" }]}>
             <View style={s.gpsRow}>
-              <View style={[s.gpsDot, { backgroundColor: GPS_COLOR[gps] }]} />
+              <Ionicons name="navigate" size={12} color={GPS_COLOR[gps]} />
               <Text style={s.gpsText}>{GPS_LABEL[gps]}</Text>
             </View>
             {flags && flags.total > 0 ? (
@@ -119,7 +119,6 @@ export const RunHUD = ({
 
         {resonance && (
           <View style={s.resonance}>
-            <View style={[s.roleDot, { backgroundColor: ROLE_CONFIG[resonance.role].color }]} />
             <Text style={[s.roleLabel, { color: ROLE_CONFIG[resonance.role].color }]}>{ROLE_CONFIG[resonance.role].label}</Text>
             <Text style={s.roleSub} numberOfLines={1}>
               {ROLE_CONFIG[resonance.role].sub}
@@ -167,7 +166,6 @@ const s = StyleSheet.create({
   subItem: { flex: 1 },
   subValue: { color: KARELA.color.textPrimary, fontSize: KARELA.size.h2, fontFamily: KARELA.font.bold, fontVariant: ["tabular-nums"] },
   gpsRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 },
-  gpsDot: { width: 8, height: 8, borderRadius: 4 },
   gpsText: { color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
   resonance: {
     flexDirection: "row",
@@ -178,7 +176,6 @@ const s = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: KARELA.glass.edge,
   },
-  roleDot: { width: 8, height: 8, borderRadius: 4 },
   roleLabel: { fontSize: KARELA.size.label, fontFamily: KARELA.font.bold },
   roleSub: { flex: 1, color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
   stamina: { color: KARELA.color.textPrimary, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold, fontVariant: ["tabular-nums"] },

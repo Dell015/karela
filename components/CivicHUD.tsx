@@ -140,7 +140,7 @@ export const CivicHUD = ({
   return (
     <>
       {/* Report button: an orange-tinted glass capsule. No looping pulse; the badge says when a report nearby needs someone. */}
-      <View style={styles.fabWrap}>
+      <View style={[styles.fabWrap, { bottom: isRacing ? 150 : READY_CLEARANCE }]}>
         <PressableScale
           kind="button"
           feedback={suppressed ? "none" : "tap"}
@@ -214,12 +214,14 @@ export const CivicHUD = ({
   );
 };
 
+/** Before a run the Start sheet is tall, so Report sits well above it. */
+const READY_CLEARANCE = 250;
+
 const styles = StyleSheet.create({
   /* ---------- Report button ---------- */
   fabWrap: {
     position: "absolute",
     left: SP.lg,
-    bottom: 150,
     zIndex: 50,
     overflow: "visible",
   },

@@ -242,7 +242,6 @@ export const styles = StyleSheet.create({
     gap: 6,
   },
   readyRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  readyDot: { width: 8, height: 8, borderRadius: 4 },
   readyText: { ...KARELA.text.callout, fontSize: 14, color: KARELA.color.textSecondary },
   // During a run: Pause and End side by side, thumb-sized.
   runControls: {

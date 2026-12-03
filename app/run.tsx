@@ -999,7 +999,7 @@ export default function MapScreen() {
           ) : (
             <Glass live radius={KARELA.corner.hero} style={styles.readySheet}>
               <View style={styles.readyRow}>
-                <View style={[styles.readyDot, { backgroundColor: GPS_COLOR[gpsQuality(gpsAccuracy, !!currentLocation)] }]} />
+                <Ionicons name="navigate" size={14} color={GPS_COLOR[gpsQuality(gpsAccuracy, !!currentLocation)]} />
                 <Text style={styles.readyText}>{GPS_LABEL[gpsQuality(gpsAccuracy, !!currentLocation)]}</Text>
               </View>
               {isGhostEnabled ? (
