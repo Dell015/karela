@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Glass } from "@/components/ui/Glass";
+import { ROLE_CONFIG } from "@/components/CivicHUD";
+import type { CivicRole } from "@/services/engines/ResonanceSystem";
 
 /**
  * The live panel during a run. Big numbers you can read at arm's length
@@ -37,6 +39,7 @@ export const RunHUD = ({
   paused,
   inVehicle,
   flags,
+  resonance,
 }: {
   meters: number;
   seconds: number;
@@ -49,6 +52,8 @@ export const RunHUD = ({
   inVehicle: boolean;
   /** checkpoints on the route, if any */
   flags?: { reached: number; total: number };
+  /** Resonance role and stamina (0 to 1), shown as the panel's last row. */
+  resonance?: { role: CivicRole; stamina: number };
 }) => {
   const insets = useSafeAreaInsets();
   // Current pace from GPS speed; below a slow walk it means nothing.
@@ -64,7 +69,7 @@ export const RunHUD = ({
           ? { icon: "cellular-outline" as const, text: "Weak GPS. Distance may lag until the signal improves.", color: KARELA.color.civic }
           : null;
 
-  const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${paused ? " Paused." : ""}`;
+  const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${resonance ? ` ${ROLE_CONFIG[resonance.role].label}, ${Math.round(resonance.stamina * 100)} percent stamina.` : ""}${paused ? " Paused." : ""}`;
 
   return (
     <View style={[s.wrap, { top: insets.top + KARELA.space.sm }]} pointerEvents="none">
@@ -112,6 +117,20 @@ export const RunHUD = ({
           </View>
         </View>
 
+        {resonance && (
+          <View style={s.resonance}>
+            <View style={[s.roleDot, { backgroundColor: ROLE_CONFIG[resonance.role].color }]} />
+            <Text style={[s.roleLabel, { color: ROLE_CONFIG[resonance.role].color }]}>{ROLE_CONFIG[resonance.role].label}</Text>
+            <Text style={s.roleSub} numberOfLines={1}>
+              {ROLE_CONFIG[resonance.role].sub}
+            </Text>
+            <Text style={s.stamina}>
+              {Math.round(resonance.stamina * 100)}
+              <Text style={s.label}>% stamina</Text>
+            </Text>
+          </View>
+        )}
+
         {status && (
           <View style={s.status}>
             <Ionicons name={status.icon} size={16} color={status.color} />
@@ -150,6 +169,19 @@ const s = StyleSheet.create({
   gpsRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 24 },
   gpsDot: { width: 8, height: 8, borderRadius: 4 },
   gpsText: { color: KARELA.color.textSecondary, fontSize: KARELA.size.label, fontFamily: KARELA.font.medium },
+  resonance: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: KARELA.space.sm,
+    marginTop: KARELA.space.sm,
+    paddingTop: KARELA.space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: KARELA.glass.edge,
+  },
+  roleDot: { width: 8, height: 8, borderRadius: 4 },
+  roleLabel: { fontSize: KARELA.size.label, fontFamily: KARELA.font.bold },
+  roleSub: { flex: 1, color: KARELA.color.textMuted, fontSize: KARELA.size.label, fontFamily: KARELA.font.regular },
+  stamina: { color: KARELA.color.textPrimary, fontSize: KARELA.size.label, fontFamily: KARELA.font.bold, fontVariant: ["tabular-nums"] },
   status: {
     flexDirection: "row",
     alignItems: "center",

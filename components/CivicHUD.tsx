@@ -38,7 +38,8 @@ interface CivicHUDProps {
   onSubmitReport: (category: CivicCategory, photoUri: string) => Promise<void>;
 }
 
-const ROLE_CONFIG = {
+/** Resonance roles as shown in the run panel (components/run/RunHUD.tsx). */
+export const ROLE_CONFIG = {
   scout: {
     color: C.brand,
     label: "Scout",
@@ -71,8 +72,6 @@ export const CivicHUD = ({
   // Reporting works any time. Resonance (and its "focus" pause) only applies
   // during a run.
   const role = isRacing ? (resonance?.currentRole ?? "scout") : "scout";
-  const config = ROLE_CONFIG[role];
-  const stamina = resonance ? Math.round(resonance.staminaScore * 100) : 100;
   const suppressed = role === "suppressed";
 
   const handlePick = async (category: CivicCategory) => {
@@ -140,23 +139,6 @@ export const CivicHUD = ({
 
   return (
     <>
-      {/* Resonance pill (runs only): sentence case, no gradients */}
-      {isRacing && (
-        <View style={styles.resonanceWrap} pointerEvents="none">
-          <Glass radius={KARELA.corner.pill} style={styles.resonancePill}>
-            <View style={[styles.roleDot, { backgroundColor: config.color }]} />
-            <View style={styles.roleTextGroup}>
-              <Text style={[styles.roleLabel, { color: config.color }]}>{config.label}</Text>
-              <Text style={styles.roleSub}>{config.sub}</Text>
-            </View>
-            <Text style={[styles.stamina, stamina < 60 && { color: C.textMuted }]}>
-              {stamina}
-              <Text style={styles.staminaPct}>%</Text>
-            </Text>
-          </Glass>
-        </View>
-      )}
-
       {/* Report button: an orange-tinted glass capsule. No looping pulse; the badge says when a report nearby needs someone. */}
       <View style={styles.fabWrap}>
         <PressableScale
@@ -233,29 +215,6 @@ export const CivicHUD = ({
 };
 
 const styles = StyleSheet.create({
-  /* ---------- Resonance pill ---------- */
-  resonanceWrap: {
-    position: "absolute",
-    // Below the run panel (components/run/RunHUD.tsx), which is up to ~220 tall.
-    top: 236,
-    alignSelf: "center",
-    zIndex: 50,
-  },
-  resonancePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: SP.md,
-    paddingLeft: SP.md,
-    paddingRight: SP.lg,
-    paddingVertical: SP.sm,
-  },
-  roleDot: { width: 10, height: 10, borderRadius: 5 },
-  roleTextGroup: { justifyContent: "center" },
-  roleLabel: { ...KARELA.text.callout, fontFamily: FONT.bold },
-  roleSub: { ...KARELA.text.caption, color: C.textSecondary, marginTop: 1 },
-  stamina: { ...KARELA.text.statSm, fontSize: 18, color: C.textPrimary },
-  staminaPct: { ...KARELA.text.caption, color: C.textMuted },
-
   /* ---------- Report button ---------- */
   fabWrap: {
     position: "absolute",

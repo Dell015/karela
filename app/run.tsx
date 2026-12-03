@@ -889,6 +889,7 @@ export default function MapScreen() {
           gps={gpsQuality(gpsAccuracy, !!currentLocation)}
           paused={isPaused}
           inVehicle={inVehicle}
+          resonance={resonance ? { role: resonance.currentRole, stamina: resonance.staminaScore } : undefined}
           flags={
             checkpoints.length > 0
               ? { reached: checkpoints.filter((f) => (f as any).isReached).length, total: checkpoints.length }
