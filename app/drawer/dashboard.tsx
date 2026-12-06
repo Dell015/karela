@@ -17,14 +17,14 @@ import {
 } from "@/components/ui";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAuth } from "@/context/AuthContext";
-import { useLocationEngine } from "@/hooks/useLocationEngine";
+import { useApproxLocation } from "@/hooks/useApproxLocation";
 import { useBuffs } from "@/services/buffs";
 import { dayKey } from "@/services/calendarData";
 import { subscribeToMissions } from "@/services/database/supabase/missions";
 import { getNearbyNodes } from "@/services/engines/CivicEngine";
 import { QuestEngine } from "@/services/engines/QuestEngine";
 import { getEffectiveStreak, isStreakAtRisk } from "@/services/streakService";
-import { getWeatherLine, getWeatherTier, WeatherTier } from "@/services/weatherSafety";
+import { getWeatherLine, getWeatherTier, heatIndexC, WeatherTier } from "@/services/weatherSafety";
 import { KARELA } from "@/styles/designSystem";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -34,11 +34,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 export default function Dashboard() {
   const { profile, loading } = useAuth();
   const buffs = useBuffs();
-  const [activeGhostData] = useState<any[]>([]);
 
   const insets = useSafeAreaInsets();
   // Location only for counting nearby reports that need a check.
-  const { currentLocation } = useLocationEngine(activeGhostData);
 
   const currentXP = Number(profile?.stats?.xp || 0);
   const currentLevel = Number(profile?.stats?.level || 1);
@@ -51,6 +49,8 @@ export default function Dashboard() {
   const [activeMissions, setActiveMissions] = useState<any[]>([]);
 
   const isFocused = useIsFocused();
+  // A single balanced reading, not navigation-grade GPS (QA M-3).
+  const currentLocation = useApproxLocation(isFocused);
 
   // Nearby reports that need someone, for the Today card. Fetched once per
   // visit to this screen, not on every GPS fix (prepaid data).
@@ -75,6 +75,8 @@ export default function Dashboard() {
     city: string;
     icon: string;
     tier: WeatherTier | null; // null until real weather has loaded
+    /** PAGASA heat index (°C), from temperature and humidity. */
+    heat?: number | null;
     status: "loading" | "ok" | "unavailable";
   }>({
     temp: "--",
@@ -114,6 +116,7 @@ export default function Dashboard() {
           city: data.name || (fromGps ? "your area" : "Tuguegarao"),
           icon: data.weather[0].icon,
           tier: getWeatherTier(data),
+          heat: heatIndexC(data.main.temp, data.main.humidity, data.main.feels_like),
           status: "ok",
         });
       } else {
