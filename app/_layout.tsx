@@ -69,6 +69,7 @@ export default function RootLayout() {
             <Stack.Screen name="index" options={world} />
             <Stack.Screen name="auth/login" options={world} />
             <Stack.Screen name="auth/signup" options={{ animation: "default" }} />
+            <Stack.Screen name="auth/reset" options={{ animation: "default" }} />
             <Stack.Screen name="drawer" options={world} />
 
             {/* The run: a full-screen layer over the app. No swipe to close

@@ -14,13 +14,50 @@ import {
     TextInput,
     View,
 } from "react-native";
-import { signIn } from "../../services/database/supabase/auth";
+import * as Linking from "expo-linking";
+import { requestPasswordReset, resendVerification, signIn } from "../../services/database/supabase/auth";
 
 export default function Login() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [sending, setSending] = useState<"reset" | "verify" | null>(null);
+
+  const cleanEmail = email.trim();
+  const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+
+  // QA M-6: a way back in for people who forgot their password.
+  const handleForgot = async () => {
+    if (!looksLikeEmail) {
+      Alert.alert("Enter your email first", "Type the email you signed up with, then tap Forgot password.");
+      return;
+    }
+    setSending("reset");
+    try {
+      await requestPasswordReset(cleanEmail, Linking.createURL("/auth/reset"));
+      Alert.alert("Check your email", `If ${cleanEmail} has an account, a reset link is on its way. Open it on this phone.`);
+    } catch (e: any) {
+      Alert.alert("Couldn't send the link", e?.message || "Check your connection and try again.");
+    } finally {
+      setSending(null);
+    }
+  };
+
+  // QA M-6: the first verification email can land in spam or expire.
+  const handleResend = async () => {
+    if (!looksLikeEmail) return;
+    setSending("verify");
+    try {
+      await resendVerification(cleanEmail);
+      Alert.alert("Email sent", `A new verification link went to ${cleanEmail}. Check spam too.`);
+    } catch (e: any) {
+      Alert.alert("Couldn't resend", e?.message || "Wait a minute and try again.");
+    } finally {
+      setSending(null);
+    }
+  };
 
   const handleLogin = async () => {
     if (!email || !password) {
@@ -31,7 +68,8 @@ export default function Login() {
     setLoading(true);
 
     try {
-      await signIn(email, password);
+      setUnconfirmed(false);
+      await signIn(cleanEmail, password);
       router.replace("/drawer/dashboard");
     } catch (error: any) {
       console.error(error);
@@ -39,6 +77,7 @@ export default function Login() {
 
       const msg = (error?.message || "").toLowerCase();
       if (msg.includes("email not confirmed")) {
+        setUnconfirmed(true);
         errorMessage =
           "Please verify your email before logging in. Check your inbox (and spam folder) for the confirmation link.";
       } else if (msg.includes("invalid login credentials")) {
@@ -102,7 +141,25 @@ export default function Login() {
               />
             </View>
 
+            <Button
+              label="Forgot password?"
+              variant="link"
+              loading={sending === "reset"}
+              onPress={handleForgot}
+              style={styles.forgot}
+            />
+
             <Button label="Log in" size="lg" block loading={loading} onPress={handleLogin} style={styles.loginBtn} />
+
+            {unconfirmed && (
+              <Button
+                label="Resend verification email"
+                variant="secondary"
+                block
+                loading={sending === "verify"}
+                onPress={handleResend}
+              />
+            )}
           </View>
 
           <View style={styles.footer}>
@@ -131,7 +188,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: KARELA.space.lg,
   },
   input: { color: KARELA.color.textPrimary, minHeight: 52, fontSize: 16, fontFamily: KARELA.font.regular },
-  loginBtn: { marginTop: KARELA.space.lg },
+  loginBtn: { marginTop: KARELA.space.sm },
+  forgot: { alignSelf: "flex-end" },
   footer: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: KARELA.space.xs, marginTop: KARELA.space.xxxl },
   footerText: { color: KARELA.color.textMuted, fontFamily: KARELA.font.regular },
 });
