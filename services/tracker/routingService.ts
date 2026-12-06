@@ -112,6 +112,27 @@ const smoothRoute = (
  *
  * The route is then smoothed via Catmull-Rom spline to eliminate sharp angular corners.
  */
+/**
+ * Walking routes (QA M-15). router.project-osrm.org is a car-only demo server
+ * (the "foot" in its URL is ignored), so routes and snapping use the FOSSGIS
+ * foot server instead. Its rules: identify the app, keep requests light, and
+ * credit OpenStreetMap wherever a route is shown (ROUTE_ATTRIBUTION).
+ */
+const OSRM_FOOT = "https://routing.openstreetmap.de/routed-foot";
+const OSRM_HEADERS = { "User-Agent": "Karela/1.0 (thesis app, USLT Tuguegarao)" };
+export const ROUTE_ATTRIBUTION = "Routes © OpenStreetMap contributors, FOSSGIS";
+
+const fetchJson = async (url: string, timeoutMs = 8000) => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: OSRM_HEADERS, signal: ctrl.signal });
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 export const getMultiPointRoute = async (
   points: any[]
 ): Promise<QuestData | null> => {
@@ -122,12 +143,12 @@ export const getMultiPointRoute = async (
       .map((p) => `${p.longitude},${p.latitude}`)
       .join(";");
 
-    // OSRM foot profile — routes along pedestrian-accessible paths
-    // continue_straight=false allows tighter turns natural to walking
-    const url = `https://router.project-osrm.org/route/v1/foot/${coordsString}?overview=full&geometries=geojson&continue_straight=false`;
-
-    const response = await fetch(url);
-    const data = await response.json();
+    // The foot server routes along footpaths. Its profile segment is always
+    // "driving" by OSRM convention; the server itself decides the mode.
+    // continue_straight=false allows tighter turns natural to walking.
+    const data = await fetchJson(
+      `${OSRM_FOOT}/route/v1/driving/${coordsString}?overview=full&geometries=geojson&continue_straight=false`
+    );
 
     if (data.code === "Ok" && data.routes && data.routes.length > 0) {
       const distance = data.routes[0].distance;
@@ -193,10 +214,7 @@ export const snapToRoad = async (
   longitude: number
 ): Promise<{ latitude: number; longitude: number }> => {
   try {
-    const response = await fetch(
-      `https://router.project-osrm.org/nearest/v1/foot/${longitude},${latitude}`
-    );
-    const data = await response.json();
+    const data = await fetchJson(`${OSRM_FOOT}/nearest/v1/driving/${longitude},${latitude}`, 5000);
 
     if (data.code === "Ok" && data.waypoints.length > 0) {
       const [snapLong, snapLat] = data.waypoints[0].location;
