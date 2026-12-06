@@ -1,0 +1,20 @@
+# Type-check and lint the app on every push and pull request (QA M-14).
+# The landing page (website-v2/) has no build and is not checked here.
+name: Check app
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npm run type-check
+      - run: npm run lint
