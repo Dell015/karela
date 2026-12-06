@@ -1,34 +1,61 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Location from 'expo-location';
 import { Alert, Linking } from 'react-native';
 
+const BG_ASKED_KEY = 'karela.bgLocationAsked';
+
+/**
+ * Location permissions (QA M-2).
+ *
+ * - requestLocation(): "while using the app" only. Used on onboarding, Home
+ *   and the run map. Never asks for background.
+ * - requestBackgroundForRun(): asked once, the first time the user taps
+ *   Start, after a short explanation that names the feature (Google Play's
+ *   "prominent disclosure"). Saying no is fine: runs still record with the
+ *   screen on.
+ */
 export const PermissionManager = {
     requestLocation: async () => {
-        const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
-        
-        if (foregroundStatus !== 'granted') {
-            PermissionManager.showDeniedAlert(); 
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== 'granted') {
+            PermissionManager.showDeniedAlert();
             return false;
         }
+        return true;
+    },
 
-        // Expo Go can't ask for background location (its own Info.plist lacks
-        // the keys), so skip the request there; the real build has them
-        // (app.config.js). Foreground GPS is enough to track a run.
-        if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return true;
-
+    requestBackgroundForRun: async (): Promise<void> => {
+        // Expo Go can't ask for background location (its Info.plist lacks the keys).
+        if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
         try {
-            // Background is what keeps the "Ghost" running when the screen is OFF.
-            // It is an ENHANCEMENT, not a requirement: foreground GPS is enough to
-            // track a run. Returning false here made callers treat the whole
-            // request as denied, so the START button silently did nothing.
-            const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
-            if (backgroundStatus !== 'granted') {
-                console.warn("Background location denied — ghost tracking limited to foreground.");
+            if ((await Location.getBackgroundPermissionsAsync()).status === 'granted') return;
+            let asked: string | null = null;
+            try { asked = await AsyncStorage.getItem(BG_ASKED_KEY); } catch {}
+            if (asked) return;
+            try { await AsyncStorage.setItem(BG_ASKED_KEY, '1'); } catch {}
+
+            const wantsIt = await new Promise<boolean>((resolve) => {
+                Alert.alert(
+                    'Keep recording with the screen off?',
+                    'Karela uses your location in the background to keep recording your run ' +
+                        '(distance, route and your Ghost) when the screen is locked or the app ' +
+                        'is closed. It only does this during a run you start, and stops when you ' +
+                        'finish. You can still run without it if you keep the screen on.',
+                    [
+                        { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
+                        { text: 'Continue', onPress: () => resolve(true) },
+                    ],
+                    { cancelable: true, onDismiss: () => resolve(false) },
+                );
+            });
+            if (!wantsIt) return;
+            const { status } = await Location.requestBackgroundPermissionsAsync();
+            if (status !== 'granted') {
+                console.warn('Background location denied: the run records while the screen is on.');
             }
-            return true;
         } catch (e) {
-            console.warn("Background location permission request failed:", e);
-            return true; // Foreground is granted; tracking can still proceed.
+            console.warn('Background location request failed:', e);
         }
     },
 
@@ -47,4 +74,4 @@ export const PermissionManager = {
         const { status } = await Location.getForegroundPermissionsAsync();
         return status === 'granted';
     }
-}
+}
