@@ -110,7 +110,9 @@ export const CivicHUD = ({
     // 2. Open the in-app camera (gallery disabled — Proof of Impact requires live capture)
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
-      quality: 0.6,
+      // QA M-10: smaller files for prepaid data. A real resize to about
+      // 1280 px needs expo-image-manipulator (not installed yet).
+      quality: 0.45,
       allowsEditing: false,
       exif: false,
     });
@@ -130,7 +132,7 @@ export const CivicHUD = ({
       console.error("Civic report submit failed:", e);
       Alert.alert(
         "Report not sent",
-        "Check your connection and try again.",
+        "The photo or report didn't upload. Check your connection and try again.",
       );
     } finally {
       setSubmitting(false);
