@@ -1,12 +1,11 @@
 import { getBuffs } from "@/services/buffs";
 import { db } from "@/services/database/sqlite/database";
-import { supabase } from "@/services/database/supabase/config";
 import { getProfile, incrementStats, setStats } from "@/services/database/supabase/profiles";
 import { generateAndSaveRunSummary } from "@/services/database/supabase/runService";
 import { QuestEngine } from "@/services/engines/QuestEngine";
 import { GEM_EARNINGS, getTotalSectors } from "@/services/gemSystem";
 import { stripPrivacyZones } from "@/services/privacyZones";
-import { callRpc, RpcError } from "@/services/rpc";
+import { callRpc } from "@/services/rpc";
 import { takeBackgroundPoints } from "@/services/backgroundRun";
 import { pathDistance, type TrackPoint, VEHICLE_KMH } from "@/services/runMath";
 import { calculateStreak } from "@/services/statsService";
@@ -214,32 +213,18 @@ const SERVER_PAID: Step[] = ["totals", "streak", "xp", "gems", "quests"];
  * the steps the server did in the same call.
  */
 const saveHistory = async (run: OutboxRun): Promise<Step[]> => {
-  try {
-    // 15 returns { saved, xp, gems, ... }; 14 returns true / false.
-    const result = await callRpc<boolean | { saved: boolean }>("finish_run", {
-      p_id: run.id,
-      p_meters: run.meters,
-      p_seconds: run.seconds,
-      p_calories: run.calories,
-      p_xp: run.xp,
-      p_finished_at: new Date(run.finishedAt ?? run.startedAt).toISOString(),
-    });
-    return typeof result === "object" && result !== null ? SERVER_PAID : ["totals"];
-  } catch (e) {
-    if (!(e instanceof RpcError && e.notSetUp)) throw e;
-  }
-  // 14_finish_run.sql not run yet: insert under the same UUID ourselves.
-  const { error } = await supabase.from("run_history").insert({
-    id: run.id,
-    user_id: run.userId,
-    distance_meters: run.meters,
-    duration_seconds: run.seconds,
-    calories: run.calories,
-    xp_earned: run.xp,
-    completed_at: new Date(run.finishedAt ?? run.startedAt).toISOString(),
+  // finish_run (15, 19) saves and pays in one call; the app can't insert
+  // run_history itself any more, so there is no phone-side fallback (QA M-13).
+  // If the function is missing the error keeps the run in the outbox.
+  await callRpc<{ saved: boolean }>("finish_run", {
+    p_id: run.id,
+    p_meters: run.meters,
+    p_seconds: run.seconds,
+    p_calories: run.calories,
+    p_xp: run.xp,
+    p_finished_at: new Date(run.finishedAt ?? run.startedAt).toISOString(),
   });
-  if (error && error.code !== "23505") throw error; // 23505: already saved
-  return [];
+  return SERVER_PAID;
 };
 
 /**

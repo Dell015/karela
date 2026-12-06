@@ -48,12 +48,7 @@ export const addMission = async (
     created_at_key: mission.created_at_key,
     ...(mission.onboarding_day ? { onboarding_day: mission.onboarding_day } : {}),
   };
-  let { error } = await supabase.from("missions").insert(row);
-  // PGRST204: no onboarding_day column yet (15 not run). Save without it.
-  if (error?.code === "PGRST204" && "onboarding_day" in row) {
-    const { onboarding_day: _skip, ...rest } = row;
-    ({ error } = await supabase.from("missions").insert(rest));
-  }
+  const { error } = await supabase.from("missions").insert(row);
   if (error) throw error;
 };
 

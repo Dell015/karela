@@ -1,6 +1,5 @@
 import { db, initDatabase } from "@/services/database/sqlite/database";
 import { supabase } from "@/services/database/supabase/config";
-import { setStats } from "@/services/database/supabase/profiles";
 import { clearLocalSettings, getLocalSettings } from "@/services/localSettings";
 import { deleteAllProfilePhotos } from "@/services/profilePhoto";
 import { cancelDailyReminder } from "@/services/reminders";
@@ -116,30 +115,9 @@ export const resetProgress = async (uid: string) => {
     wipeLocalRuns();
     return;
   }
-  if (rpcError.code !== "PGRST202" && rpcError.code !== "42883") {
-    throw new Error("Reset didn't finish. Check your connection and try again.");
-  }
-
-  // 15 not run yet: the old way.
-  const del = async (table: string) => {
-    const { error } = await supabase.from(table).delete().eq("user_id", uid);
-    if (error) throw new Error("Reset didn't finish. Check your connection and try again.");
-  };
-
-  await del("run_history");
-  await del("run_summaries");
-  await setStats(uid, {
-    level: 1,
-    xp: 0,
-    ghostWins: 0,
-    streak: 0,
-    longest_streak: 0,
-    total_distance_km: 0,
-    total_calories_burned: 0,
-    avg_pace_mins_km: 0,
-    fitness_score: 1.0,
-  });
-  wipeLocalRuns();
+  // No phone-side fallback (QA M-13): since 19 the app can't delete
+  // run_history or write these stats itself.
+  throw new Error("Reset didn't finish. Check your connection and try again.");
 };
 
 /**

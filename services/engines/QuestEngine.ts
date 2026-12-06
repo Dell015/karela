@@ -22,14 +22,13 @@ import {
   MissionRow,
   updateMission,
 } from "../database/supabase/missions";
-import { incrementStats, setStats } from "../database/supabase/profiles";
-import { callRpc, RpcError } from "../rpc";
+import { setStats } from "../database/supabase/profiles";
+import { callRpc } from "../rpc";
 import {
   assignOnboardingQuest,
   getOnboardingDay,
   shouldAssignOnboardingQuest,
 } from "../onboarding";
-import { getStreakMultiplier } from "../streakMultiplier";
 import { getEffectiveStreak } from "../streakService";
 import { DecayModel, predictPace } from "./AdaptiveGhostEngine";
 
@@ -579,66 +578,20 @@ export const QuestEngine = {
    * Claims a completed quest — awards XP, gems, and updates stats.
    * Returns the total XP awarded (after streak multiplier).
    *
-   * With supabase/15_server_rewards.sql the server checks the goal and pays
-   * in one step (claim_mission), and first-week quests move onboarding to
-   * the next day. Its refusals ("Finish the quest goal first...") are
-   * thrown as RpcError with a message for the user. Without 15, the old
-   * phone-side claim below runs.
+   * The server checks the goal and pays in one step (claim_mission,
+   * supabase/15_server_rewards.sql), and first-week quests move onboarding to
+   * the next day. Its refusals ("Finish the quest goal first...") are thrown
+   * as RpcError with a message for the user. The old phone-side claim was
+   * removed (QA M-13): the app can no longer write XP or quest status itself.
    */
   claimQuest: async (
-    userId: string,
+    _userId: string,
     missionId: string,
-    mission: { xpReward: number; type?: string; frequency?: string },
-    streak: number
+    _mission: { xpReward: number; type?: string; frequency?: string },
+    _streak: number
   ): Promise<{ xpAwarded: number; gemsAwarded: number }> => {
-    try {
-      const r = await callRpc<{ xp: number; gems: number }>("claim_mission", { p_mission: missionId });
-      return { xpAwarded: r.xp, gemsAwarded: r.gems };
-    } catch (e) {
-      if (!(e instanceof RpcError && e.notSetUp)) throw e;
-    }
-
-    // Validate the mission is actually complete before claiming.
-    // getMissions filters on status="active", so a mission that is missing here
-    // was already claimed/expired — refuse rather than fail open and re-award.
-    const activeMissions = await getMissions(userId, { status: "active" });
-    const targetMission = activeMissions.find((m) => m.id === missionId);
-
-    if (!targetMission) {
-      return { xpAwarded: 0, gemsAwarded: 0 };
-    }
-
-    const currentValue = Number(targetMission.current_value || 0);
-    const targetValue = Number(targetMission.target_value || 0);
-
-    // A non-positive target can never be legitimately "complete".
-    if (targetValue <= 0 || currentValue < targetValue) {
-      return { xpAwarded: 0, gemsAwarded: 0 };
-    }
-
-    // Mark as claimed
-    await updateMission(missionId, { status: "claimed" });
-
-    // Apply streak multiplier to XP
-    const multiplier = getStreakMultiplier(streak);
-    const xpAwarded = Math.floor(mission.xpReward * multiplier);
-
-    // Gems are NOT multiplied (flat rate based on quest type)
-    let gemsAwarded = 0;
-    if (mission.type === "civic") gemsAwarded = 10;
-    if (mission.frequency === "weekly") gemsAwarded += 5;
-    if (mission.frequency === "monthly") gemsAwarded += 15;
-
-    // Increment stats atomically
-    const deltas: Record<string, number> = {
-      xp: xpAwarded,
-      total_missions_completed: 1,
-    };
-    if (gemsAwarded > 0) deltas.gems = gemsAwarded;
-
-    await incrementStats(userId, deltas);
-
-    return { xpAwarded, gemsAwarded };
+    const r = await callRpc<{ xp: number; gems: number }>("claim_mission", { p_mission: missionId });
+    return { xpAwarded: r.xp, gemsAwarded: r.gems };
   },
 
   /**
