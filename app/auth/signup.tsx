@@ -94,6 +94,8 @@ export default function Signup() {
   const [height, setHeight] = useState("");
   const [age, setAge] = useState("");
   const [agreed, setAgreed] = useState(false);
+  // Optional, separate from the Terms (QA M-11): Ani's use of Google Gemini.
+  const [aniConsent, setAniConsent] = useState(false);
   const [errors, setErrors] = useState<SignupErrors>({});
   const [submitted, setSubmitted] = useState(false);
 
@@ -140,6 +142,7 @@ export default function Signup() {
         settings: {
           units: "metric",
           notifications: true,
+          ai_consent: aniConsent,
         },
         createdAt: new Date().toISOString(),
       };
@@ -231,14 +234,13 @@ export default function Signup() {
             <View style={styles.consentBox}>
               <Text style={styles.consentText}>
                 Karela keeps your run distance, time, calories and body details on your account. Your GPS route stays on your phone.
-                Ani sends your name, level, weight, age and what you tell her to Google Gemini to write her replies.
                 You can download or delete your data any time in Settings.
               </Text>
               <Pressable
                 onPress={() => { setAgreed(!agreed); recheck({ agreed: !agreed }); }}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: agreed }}
-                accessibilityLabel="I have read this and agree, and I am old enough to sign up"
+                accessibilityLabel="I have read this and agree, and I am 18 or older"
                 style={styles.checkRow}
                 hitSlop={8}
               >
@@ -247,7 +249,7 @@ export default function Signup() {
                   size={24}
                   color={agreed ? KARELA.color.brand : KARELA.color.textMuted}
                 />
-                <Text style={styles.checkLabel}>I&apos;ve read this and agree. I&apos;m 13 or older.</Text>
+                <Text style={styles.checkLabel}>I&apos;ve read this and agree. I&apos;m 18 or older.</Text>
               </Pressable>
               {!!errors.agreed && (
                 <View style={styles.errorRow} accessibilityLiveRegion="polite">
@@ -255,6 +257,27 @@ export default function Signup() {
                   <Text style={styles.errorText}>{errors.agreed}</Text>
                 </View>
               )}
+
+              <Text style={styles.consentText}>
+                Optional: Ani, the AI coach, sends your name, level, weight, age and what you tell her to Google Gemini
+                to write her replies and quests. Without it, Karela still works and Ani uses ready-made quests. You can
+                change this later in Settings.
+              </Text>
+              <Pressable
+                onPress={() => setAniConsent(!aniConsent)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: aniConsent }}
+                accessibilityLabel="Optional: let Ani use Google Gemini"
+                style={styles.checkRow}
+                hitSlop={8}
+              >
+                <Ionicons
+                  name={aniConsent ? "checkbox" : "square-outline"}
+                  size={24}
+                  color={aniConsent ? KARELA.color.brand : KARELA.color.textMuted}
+                />
+                <Text style={styles.checkLabel}>Let Ani use Google Gemini (optional)</Text>
+              </Pressable>
             </View>
 
             {/* ACTION BUTTON */}

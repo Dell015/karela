@@ -13,6 +13,7 @@ import { clearBuffs, getBuffs, refreshBuffs } from "../services/buffs";
 import { getEffectiveStreak, settleStreak } from "../services/streakService";
 import { flushTerritoryQueue, getTerritories } from "../services/territory";
 import { syncRunOutbox, type SyncResult } from "../services/runOutbox";
+import { setAiConsent } from "../services/ai/aiService";
 
 // 1. STYLED INTERFACE (unchanged — keeps the rest of the app compatible)
 export interface UserProfile {
@@ -51,6 +52,8 @@ export interface UserProfile {
   settings: {
     units: "metric" | "imperial";
     notifications: boolean;
+    /** Ani may send details to Google Gemini (QA M-11). Missing means yes (older accounts). */
+    ai_consent?: boolean;
   };
   createdAt: string;
 }
@@ -172,6 +175,12 @@ const normalizeXP = async (uid: string, stats: any): Promise<boolean> => {
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+
+  // QA M-11: Gemini calls follow the person's choice in Settings.
+  const aiConsent = profile?.settings?.ai_consent !== false;
+  useEffect(() => {
+    setAiConsent(aiConsent);
+  }, [aiConsent]);
   const [loading, setLoading] = useState(true);
   const [profileFailed, setProfileFailed] = useState(false);
 
@@ -342,14 +351,30 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (!disposed) setLoading(false);
     };
 
-    // Initial session check
-    supabase.auth.getSession().then(({ data }) => handleSession(data.session));
-
-    // Listen for auth changes
+    // Listen for auth changes (QA M-8). INITIAL_SESSION fires once on
+    // subscribe, so no separate getSession() call is needed. Only sign-in and
+    // sign-out change who is using the app: TOKEN_REFRESHED and USER_UPDATED
+    // keep the same person and must not reload everything. The work is moved
+    // out of the callback with setTimeout, because awaiting Supabase calls
+    // inside onAuthStateChange can deadlock the auth client.
+    let handledUid: string | null | undefined;
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      handleSession(session);
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        event !== "INITIAL_SESSION" &&
+        event !== "SIGNED_IN" &&
+        event !== "SIGNED_OUT" &&
+        event !== "PASSWORD_RECOVERY"
+      ) {
+        return;
+      }
+      const uid = session?.user?.id ?? null;
+      if (uid === handledUid) return; // same person, nothing to reload
+      handledUid = uid;
+      setTimeout(() => {
+        if (!disposed) void handleSession(session);
+      }, 0);
     });
 
     return () => {

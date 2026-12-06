@@ -7,8 +7,12 @@
  * of silently losing a number.
  */
 
-/** Youngest age that can sign up. Owner decision pending (QA H9); change it here. */
-export const MIN_AGE = 13;
+/**
+ * Youngest age that can sign up. 18 is the age of majority in the
+ * Philippines, so the person can give their own consent to health data
+ * processing under RA 10173 (QA M-11). Change it here.
+ */
+export const MIN_AGE = 18;
 export const MAX_AGE = 100;
 export const WEIGHT_KG = { min: 20, max: 300 } as const;
 export const HEIGHT_CM = { min: 100, max: 250 } as const;

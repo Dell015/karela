@@ -16,7 +16,7 @@ import {
 
 // 1. SERVICES & AUTH
 import { useAuth } from "@/context/AuthContext";
-import { GEMINI_MODEL } from "@/services/ai/aiService";
+import { aiAllowed, GEMINI_MODEL } from "@/services/ai/aiService";
 import { ANI_DISCLOSURE, ANI_RULES } from "@/services/ai/aniPersona";
 import { TypingDots } from "@/components/motion/TypingDots";
 import { demoReply, hasDemoReply } from "@/services/ai/demoReplies";
@@ -103,6 +103,19 @@ export default function AiCoach() {
   const handleSend = async (textOverride?: string) => {
     const textToSend = textOverride || inputText;
     if (!textToSend.trim() || isTyping) return;
+
+    // QA M-11: no Gemini call unless the person said yes to it.
+    if (!aiAllowed()) {
+      Alert.alert(
+        "Ani's AI is off",
+        "You chose not to let Ani use Google Gemini. Turn on \"AI coaching with Google Gemini\" in Settings to chat with her.",
+        [
+          { text: "Not now", style: "cancel" },
+          { text: "Open Settings", onPress: () => router.push("/settings") },
+        ]
+      );
+      return;
+    }
 
     if (!API_KEY && !hasDemoReply(textToSend)) {
       Alert.alert("Ani isn't available", "Ani isn't set up in this version of the app yet.");

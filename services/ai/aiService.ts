@@ -19,7 +19,20 @@ if (!API_KEY) {
 }
 const genAI = new GoogleGenerativeAI(API_KEY || "");
 
+/**
+ * Whether the person agreed to Ani sending their details to Google Gemini
+ * (QA M-11). AuthContext sets it from profile.settings.ai_consent. Accounts
+ * made before the split checkbox agreed to the old combined one, so only an
+ * explicit "off" stops Gemini calls.
+ */
+let aiConsent = true;
+export const setAiConsent = (on: boolean) => {
+  aiConsent = on;
+};
+export const aiAllowed = () => aiConsent;
+
 export const summarizeRunForAI = async (runData: any) => {
+  if (!aiConsent) return "Run saved.";
   try {
     const model = genAI.getGenerativeModel({
       model: GEMINI_MODEL,
@@ -40,7 +53,17 @@ export const summarizeRunForAI = async (runData: any) => {
   }
 };
 
+const FALLBACK_QUEST = () => ({
+  id: `fail_${Date.now()}`,
+  title: "Steady 2 km",
+  description: "A steady 2 km at your own pace.",
+  goalDistance: 2000,
+  goalSpeed: 6.5,
+  rewardXP: 50,
+});
+
 export const generateAniQuest = async (userProfile: any, runHistory: any[] = []) => {
+  if (!aiConsent) return FALLBACK_QUEST();
   try {
     const model = genAI.getGenerativeModel({
       model: GEMINI_MODEL,
@@ -65,13 +88,6 @@ export const generateAniQuest = async (userProfile: any, runHistory: any[] = [])
     
   } catch (error) {
     console.error("Ani Quest Gen Error:", error);
-    return {
-      id: `fail_${Date.now()}`,
-      title: "Steady 2 km",
-      description: "A steady 2 km at your own pace.",
-      goalDistance: 2000,
-      goalSpeed: 6.5,
-      rewardXP: 50
-    };
+    return FALLBACK_QUEST();
   }
 };

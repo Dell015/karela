@@ -5,6 +5,7 @@ import { Screen } from "@/components/ui/Screen";
 import { SettingsGroup, SettingsRow } from "@/components/ui/SettingsRow";
 import { Field, Sheet, sheet } from "@/components/ui/Sheet";
 import { useAuth } from "@/context/AuthContext";
+import { updateProfile } from "@/services/database/supabase/profiles";
 import {
   changePassword,
   deleteAccount,
@@ -270,6 +271,22 @@ export default function SettingsScreen() {
   const reminderBlocked = reminderOn && perms?.notifications === "denied";
   const version = Constants.expoConfig?.version ?? "";
 
+  // QA M-11: Ani's use of Google Gemini is a separate, optional choice.
+  const aniOn = profile?.settings?.ai_consent !== false;
+  const [aniBusy, setAniBusy] = useState(false);
+  const setAni = async (on: boolean) => {
+    if (!user || !profile) return;
+    setAniBusy(true);
+    try {
+      await updateProfile(user.uid, { settings: { ...profile.settings, ai_consent: on } });
+      await reloadProfile();
+    } catch {
+      Alert.alert("Couldn't save", "Check your connection and try again.");
+    } finally {
+      setAniBusy(false);
+    }
+  };
+
   return (
     <Screen variant="calm" glow={false}>
       <StatusBar barStyle="light-content" />
@@ -398,6 +415,18 @@ export default function SettingsScreen() {
             onPress={() =>
               askOrOpenSettings(perms?.camera, ImagePicker.requestCameraPermissionsAsync)
             }
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup
+          title="Ani"
+          footnote="When on, Ani sends your name, level, weight, age and what you tell her to Google Gemini to write replies and quests. When off, Ani uses ready-made quests and can't chat."
+        >
+          <SettingsRow
+            icon="sparkles-outline"
+            label="AI coaching with Google Gemini"
+            toggle={{ value: aniOn, onChange: (v) => setAni(v), disabled: !profile || aniBusy }}
             last
           />
         </SettingsGroup>
