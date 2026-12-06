@@ -16,7 +16,7 @@ import MapView, { Circle, Marker, Polyline, Region } from "react-native-maps";
 import { CivicHUD } from "@/components/CivicHUD";
 import { GPS_COLOR, GPS_LABEL, gpsQuality, RunHUD } from "@/components/run/RunHUD";
 import { UserMarker } from "@/components/run/UserMarker";
-import { GhostEngine } from "@/services/tracker/GhostEngine";
+import { GhostEngine, metersBetween } from "@/services/tracker/GhostEngine";
 import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
@@ -27,6 +27,7 @@ import { NodeDetailModal } from "@/components/NodeDetailModal";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
 import { useRouteBuilder } from "@/hooks/useRouteBuilder";
+import { ROUTE_ATTRIBUTION } from "@/services/tracker/routingService";
 import { getLatestGhostRun } from "@/services/database/sqlite/database";
 import {
   CivicCategory,
@@ -46,6 +47,7 @@ import {
 } from "@/services/engines/ResonanceSystem";
 import { useLocalSettings } from "@/services/localSettings";
 import { PermissionManager } from "@/services/PermissionsManager";
+import { fetchRunWeather, isUnsafeToRun, type RunWeather } from "@/services/weatherSafety";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { bayanihanMapStyle, ghostMapStyle } from "@/styles/ghostMapStyle";
 import { civicXpMultiplier, useBuffs } from "@/services/buffs";
@@ -72,6 +74,10 @@ import {
  */
 const androidStrokeColors = (points: number, color: string) =>
   Platform.OS === "android" ? Array.from({ length: points }, () => color) : undefined;
+
+/** Civic nodes are refetched after this much movement or time (QA M-4). */
+const NODE_REFETCH_M = 200;
+const NODE_REFETCH_MS = 60_000;
 
 export default function MapScreen() {
   const router = useRouter();
@@ -154,7 +160,30 @@ export default function MapScreen() {
 
   // --- SHOP AND GUILD: trail colour, map theme, landmark zones ---
   const buffs = useBuffs();
-  const trailColors = buffs.trail?.length ? buffs.trail : [KARELA.color.brand];
+  const trailColors = useMemo(
+    () => (buffs.trail?.length ? buffs.trail : [KARELA.color.brand]),
+    [buffs.trail]
+  );
+  // Group the trail into stretches of one colour, so a long run draws a few
+  // lines instead of one native Polyline per GPS point (QA M-5).
+  const trailSegments = useMemo(() => {
+    const segs: { start: number; color: string; coords: { latitude: number; longitude: number }[] }[] = [];
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1];
+      const b = path[i];
+      if (!a || !b) continue;
+      const color = b.isVehicle
+        ? KARELA.color.danger
+        : trailColors[Math.min(trailColors.length - 1, Math.floor((i * trailColors.length) / path.length))];
+      const last = segs[segs.length - 1];
+      if (last && last.color === color && last.coords[last.coords.length - 1] === a) {
+        last.coords.push(b);
+      } else {
+        segs.push({ start: i, color, coords: [a, b] });
+      }
+    }
+    return segs;
+  }, [path, trailColors]);
   const [landmarks, setLandmarks] = useState<LandmarkState[]>([]);
   useEffect(() => {
     let alive = true;
@@ -196,12 +225,54 @@ export default function MapScreen() {
     setElapsedTime(0);
   };
 
+  const unsafeReason = (w: RunWeather) =>
+    w.tier === 1
+      ? `${w.desc ? w.desc.charAt(0).toUpperCase() + w.desc.slice(1) + ": s" : "S"}trong wind, heavy rain or lightning near you. An indoor workout is safer today.`
+      : `It feels like ${Math.round(w.heatIndex ?? 0)}°C, PAGASA's danger level for heat. Try an indoor workout, or wait until it's cooler.`;
+
+  // During a run, check the weather again every 15 minutes and warn once
+  // if it turns unsafe (QA M-1). It never stops the run by itself.
+  const locRef = useRef(currentLocation);
+  useEffect(() => {
+    locRef.current = currentLocation;
+  });
+  useEffect(() => {
+    if (!isRacing) return;
+    let warned = false;
+    const id = setInterval(async () => {
+      const here = locRef.current;
+      if (warned || !here) return;
+      const w = await fetchRunWeather(here.latitude, here.longitude);
+      if (w && isUnsafeToRun(w.tier, w.heatIndex)) {
+        warned = true;
+        Alert.alert("The weather turned", `${unsafeReason(w)} Consider heading back now.`);
+      }
+    }, 15 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [isRacing]);
+
   // Start: ask for location first, then the 3-2-1 countdown, then the clock starts.
   const [counting, setCounting] = useState(false);
   const handleStartRace = async () => {
     if (!user) return;
     const locationAllowed = await PermissionManager.requestLocation();
-    if (locationAllowed) setCounting(true);
+    if (!locationAllowed) return;
+    // Background location: asked once, here, with an explanation (QA M-2).
+    await PermissionManager.requestBackgroundForRun();
+    // Check the weather where the runner is before the countdown (QA M-1).
+    // No answer (no key, no signal) doesn't block the run: we can't know.
+    if (currentLocation) {
+      const w = await fetchRunWeather(currentLocation.latitude, currentLocation.longitude);
+      if (w && isUnsafeToRun(w.tier, w.heatIndex)) {
+        Alert.alert("Not safe to run outside right now", unsafeReason(w), [
+          { text: "Indoor workout", onPress: () => router.push("/indoor") },
+          { text: "Not now", style: "cancel" },
+          { text: "Run anyway", style: "destructive", onPress: () => setCounting(true) },
+        ]);
+        return;
+      }
+    }
+    setCounting(true);
   };
   const beginRun = () => {
     setCounting(false);
@@ -514,7 +585,14 @@ export default function MapScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRacing]);
 
-  // --- RESONANCE SYSTEM (Updates immediately + every 5 seconds during a run) ---
+  // --- RESONANCE SYSTEM (computed on start, then every 5 seconds) ---
+  // Live values go through a ref so the timer is not torn down and rebuilt
+  // every second (QA M-4).
+  const resonanceInputRef = useRef({ elapsedTime, physicalMeters, currentSpeed, nodeCount: nearbyNodes.length, ghostGapM });
+  useEffect(() => {
+    resonanceInputRef.current = { elapsedTime, physicalMeters, currentSpeed, nodeCount: nearbyNodes.length, ghostGapM };
+  }, [elapsedTime, physicalMeters, currentSpeed, nearbyNodes.length, ghostGapM]);
+
   useEffect(() => {
     if (!isRacing) {
       setResonance(null);
@@ -522,40 +600,60 @@ export default function MapScreen() {
     }
 
     const computeResonance = () => {
-      const avgSpeed = elapsedTime > 0 ? physicalMeters / elapsedTime : 0;
+      const v = resonanceInputRef.current;
+      const avgSpeed = v.elapsedTime > 0 ? v.physicalMeters / v.elapsedTime : 0;
       const runContext: RunContext = {
-        elapsedTimeS: elapsedTime,
-        currentSpeedMps: (currentSpeed || 0) / 3.6, // km/h → m/s
+        elapsedTimeS: v.elapsedTime,
+        currentSpeedMps: (v.currentSpeed || 0) / 3.6, // km/h → m/s
         averageSpeedMps: avgSpeed,
-        totalDistanceM: physicalMeters,
-        isGhostAhead: ghostGapM !== null && ghostGapM < 0,
+        totalDistanceM: v.physicalMeters,
+        isGhostAhead: v.ghostGapM !== null && v.ghostGapM < 0,
       };
-      setResonance(getResonanceState(runContext, null, nearbyNodes.length));
+      setResonance(getResonanceState(runContext, null, v.nodeCount));
     };
 
     computeResonance(); // immediate
     const interval = setInterval(computeResonance, 5000); // every 5s
     return () => clearInterval(interval);
-  }, [isRacing, elapsedTime, physicalMeters, currentSpeed, nearbyNodes.length, ghostGapM]);
+  }, [isRacing]);
 
-  // --- CIVIC NODES (Fetch nearby nodes periodically) ---
+  // --- CIVIC NODES (fetch nearby nodes) ---
+  // Fetch once, then again only after moving 200 m from the last fetch point
+  // or after 60 s, so a run doesn't call the server on every GPS fix (QA M-4).
+  const nodeFetchRef = useRef<{ lat: number; lon: number; at: number } | null>(null);
+  const nodeFetchingRef = useRef(false);
+  const nodeLocRef = useRef(currentLocation);
   useEffect(() => {
-    if (!currentLocation) return;
+    nodeLocRef.current = currentLocation;
+  }, [currentLocation]);
 
-    const fetchNodes = async () => {
-      const nodes = await getNearbyNodes(
-        currentLocation.latitude,
-        currentLocation.longitude,
-        500 // 500m radius
-      );
+  const fetchNodesIfDue = useCallback(async (force = false) => {
+    const loc = nodeLocRef.current;
+    if (!loc || nodeFetchingRef.current) return;
+    const last = nodeFetchRef.current;
+    const now = Date.now();
+    if (!force && last) {
+      const moved = metersBetween({ latitude: last.lat, longitude: last.lon }, loc);
+      if (moved < NODE_REFETCH_M && now - last.at < NODE_REFETCH_MS) return;
+    }
+    nodeFetchingRef.current = true;
+    nodeFetchRef.current = { lat: loc.latitude, lon: loc.longitude, at: now };
+    try {
+      const nodes = await getNearbyNodes(loc.latitude, loc.longitude, 500); // 500 m radius
       setNearbyNodes(nodes);
-    };
+    } finally {
+      nodeFetchingRef.current = false;
+    }
+  }, []);
 
-    fetchNodes();
-    const interval = setInterval(fetchNodes, 30000); // Refresh every 30s
+  useEffect(() => {
+    fetchNodesIfDue();
+  }, [currentLocation?.latitude, currentLocation?.longitude, fetchNodesIfDue]);
+
+  useEffect(() => {
+    const interval = setInterval(() => fetchNodesIfDue(), NODE_REFETCH_MS);
     return () => clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentLocation?.latitude, currentLocation?.longitude]);
+  }, [fetchNodesIfDue]);
 
   // --- CIVIC REPORT HANDLER ---
   const handleCivicReport = async (category: CivicCategory, photoUri: string) => {
@@ -563,6 +661,9 @@ export default function MapScreen() {
 
     // Upload the captured photo to Supabase Storage first
     const photoUrl = await uploadCivicPhoto(user.uid, photoUri);
+    // QA M-10: a report without its photo can't be checked by neighbours,
+    // so stop here. CivicHUD catches this and says "Report not sent".
+    if (!photoUrl) throw new Error("Photo upload failed");
 
     const result = await submitCivicReport(
       user.uid,
@@ -823,34 +924,22 @@ export default function MapScreen() {
           />
         )}
 
-        {/* USER TRAIL (Heatmap: Green = Run, Red = Vehicle) */}
-        {path.map((point, index) => {
-          if (index === 0 || !path[index - 1]) return null;
-          const prevPoint = path[index - 1];
-
-          // We define the color here
-          // Coral always means "vehicle". Otherwise the trail bought in the
-          // Shop; several colours shift along the run.
-          const segmentColor = point.isVehicle
-            ? KARELA.color.danger
-            : trailColors[Math.min(trailColors.length - 1, Math.floor((index * trailColors.length) / path.length))];
-
-          return (
-            <Polyline
-              key={`trail_${index}`}
-              coordinates={[prevPoint, point]}
-              // FIX: We provide both singular and plural to override the native driver
-              strokeColor={segmentColor}
-              strokeColors={androidStrokeColors(2, segmentColor)}
-              strokeWidth={8}
-              lineCap="round"
-              lineJoin="round"
-              // Extremely high Z-Index to stay on top of any hidden Google layers
-              zIndex={800 + index}
-              geodesic={true}
-            />
-          );
-        })}
+        {/* USER TRAIL: one line per stretch of the same colour (QA M-5).
+            Coral always means "vehicle"; otherwise the Shop trail colours,
+            shifting along the run. */}
+        {trailSegments.map((seg) => (
+          <Polyline
+            key={`trail_${seg.start}_${seg.color}`}
+            coordinates={seg.coords}
+            strokeColor={seg.color}
+            strokeColors={androidStrokeColors(seg.coords.length, seg.color)}
+            strokeWidth={8}
+            lineCap="round"
+            lineJoin="round"
+            zIndex={800 + seg.start}
+            geodesic={true}
+          />
+        ))}
 
         {/* You: dot plus an arrow for the way you're facing */}
         {currentLocation && <UserMarker coordinate={currentLocation} mapHeading={mapHeading} />}
@@ -966,6 +1055,13 @@ export default function MapScreen() {
           </Marker>
         ))}
       </MapView>
+
+      {/* Credit for the walking route (QA M-15, FOSSGIS usage rules) */}
+      {questPath.length > 1 && (
+        <Text style={styles.routeCredit} pointerEvents="none">
+          {ROUTE_ATTRIBUTION}
+        </Text>
+      )}
 
       {/* HUD */}
       {isRacing && (

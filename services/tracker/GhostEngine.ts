@@ -4,7 +4,7 @@ type Pt = { latitude: number; longitude: number; timestamp?: number; isVehicle?:
  * spike, a stretch cut out by a Privacy Zone, or the phone losing signal. */
 export const GHOST_JUMP_M = 60;
 
-const metersBetween = (a: Pt, b: Pt) => {
+export const metersBetween = (a: Pt, b: Pt) => {
   const R = 6371000;
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.latitude - a.latitude);

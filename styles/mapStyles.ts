@@ -118,6 +118,16 @@ export const styles = StyleSheet.create({
   flagSpawner: { top: 166 },
   // Mirrors the Report button on the left, above the run controls.
   recenterWrap: { position: "absolute", right: KARELA.space.lg, bottom: 150, zIndex: 50 },
+  // Small route credit, above the recenter button.
+  routeCredit: {
+    position: "absolute",
+    right: KARELA.space.lg,
+    bottom: 212,
+    zIndex: 40,
+    fontSize: 10,
+    fontFamily: KARELA.font.regular,
+    color: KARELA.color.textMuted,
+  },
 
   backButton: {
     position: "absolute",
