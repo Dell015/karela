@@ -30,6 +30,7 @@ looking for something each file creates.
 | `18_civic_anti_farming.sql` | Yes | migration record 2026-12-06 (live copy also revokes `karela_civic_rules()` from public and anon) |
 | `19_lock_runs.sql` | Yes | migration record 2026-12-06 |
 | `20_lock_missions.sql` | Yes | migration record 2026-12-06 |
+| `21_civic_privacy.sql` | Yes | migration record 2026-12-09; checked bucket, policies and column grants as a signed-in user |
 
 `landmarks_tuguegarao.sql` is seed data for `landmarks`. `demo/` and `tests/`
 are not migrations.
