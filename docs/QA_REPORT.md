@@ -64,7 +64,7 @@ This is the one place that says what is done and what is left. Section 3 is **yo
    | `15_server_rewards.sql` | The server pays runs, quests, first-week days and civic reports; the app can't add XP or Gems | **Anyone logged in can still give themselves XP and Gems**; first-week Gems are never paid |
 2. **Add landmarks:** the first three (Ugac Sur, Ugac Norte, Buntun) are in `supabase/landmarks_tuguegarao.sql`; run it. Add more there.
 3. **Decide the privacy wording about Ani.** `docs/aboutkarela.md` says body data is "never shared with third parties", but Ani's prompts send display name, weight, age, notes for Ani and run summaries to Google Gemini. The in-app "Your data" page describes what really happens. Either change the spec wording or trim the prompts (or both).
-4. **Check the app id** `com.worshestershire.karela` (looks like a typo of "worcestershire"). It can't change after the first store upload. (M13)
+4. ~~**Check the app id**~~ Done 2026-12-09: now `com.karela.app` (was `com.worshestershire.karela`). Run `npx expo prebuild --clean` before the next local Android build. (M13)
 5. **Set the EAS environment variables** (Supabase, Gemini, weather, Google Maps) before a cloud build, or the release app stops at launch. (H8)
 6. **Check git history for `.env`:** `git log --all --full-history -- .env`. If it prints anything, rotate those keys. (C3)
 7. **One number still undecided:** how often squad leadership can change hands (the spec asks for a limit). Today there's none.
@@ -190,7 +190,7 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 - **M10. Routing uses the public OSRM demo server (Open).**
 - **M11. Auth hardening (Open).** No client throttling; weather city hardcoded to Tuguegarao.
 - **M12. No app tests (Open).** jest isn't installed, so `npm test` fails. SQL tests exist now (`supabase/tests`).
-- **M13. App id looks like a typo (Open).** Section 3. Also: `react-native-wagmi-charts` is no longer used anywhere (charts are drawn with react-native-svg now); remove it with `npm uninstall react-native-wagmi-charts --legacy-peer-deps` and check the app still starts.
+- **M13. App id looked like a typo (Fixed 2026-12-09).** Now `com.karela.app` on iOS and Android, set before any store upload. `react-native-wagmi-charts` is already gone.
 - **M14. Reconfirming a civic node has no limit (Open).**
 - **M15. Progress stats only counted runs saved as a ghost (Fixed).** Progress and Your activity now read `run_history` (every finished run) through `services/runAnalytics.ts`, with real charts (`components/charts/`).
 - **M7. Placeholder screens (Fixed).** Calendar uses real data, Shop and Guilds are real, the random build id is gone.
