@@ -39,7 +39,7 @@ import {
   submitCivicReport,
   uploadCivicPhoto
 } from "@/services/engines/CivicEngine";
-import { getGhost, type GhostResult } from "@/services/engines/GhostModelManager";
+import { getGhost, loadModel, type GhostResult } from "@/services/engines/GhostModelManager";
 import {
   getResonanceState,
   ResonanceState,
@@ -65,6 +65,7 @@ import {
   getUnsavedRun,
   recordSectorsWon,
   saveRunProgress,
+  setRunGhost,
   startRun,
 } from "@/services/runOutbox";
 
@@ -308,6 +309,14 @@ export default function MapScreen() {
     resetRunClock();
     startRouteAt(currentLocation);
     runIdRef.current = startRun(user.uid);
+    // Study log: which Ghost this run is against, and the AEDFM model in use
+    // (for the predicted pace of each minute). Never blocks the run.
+    try {
+      const ghost = isGhostEnabled ? activeGhost : null;
+      setRunGhost(runIdRef.current, ghost?.type ?? null, ghost?.type === "adaptive" ? ghost.model : loadModel());
+    } catch (e) {
+      console.warn("Study log: Ghost not recorded for this run:", e);
+    }
     sectorsCrossedRef.current = 0;
     sectorsWonRef.current = 0;
     startedAtRef.current = Date.now();
