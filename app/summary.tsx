@@ -8,13 +8,14 @@ import { stripPrivacyZones } from "@/services/privacyZones";
 import {
   caloriesFor,
   clockText,
+  keepCheck,
   kmText,
   paceFor,
   paceText,
   speedFor,
   xpFor,
 } from "@/services/runMath";
-import { getRun, queueRun } from "@/services/runOutbox";
+import { discardRun, getRun, queueRun } from "@/services/runOutbox";
 import { LinearGradient } from "expo-linear-gradient";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -27,7 +28,6 @@ export default function SummaryScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const { user, profile, syncRuns } = useAuth();
   const [isSaving, setIsSaving] = useState(false);
-  const [ghostSaved, setGhostSaved] = useState(false);
   const insets = useSafeAreaInsets();
 
   // The run is read from the phone by its id (services/runOutbox.ts), so a
@@ -40,31 +40,25 @@ export default function SummaryScreen() {
   const kcal = caloriesFor(meters, profile?.stats?.weight);
   const avgPace = paceFor(meters, seconds);
   const avgKmh = speedFor(meters, seconds);
+  // A saved run is a finished run that passes this check (the paper's
+  // definition). It is kept when the user taps Done; Discard throws it away.
+  const check = run ? keepCheck(meters, seconds, run.path) : null;
 
-  const handleSaveGhost = async () => {
+  /**
+   * Adds the run to the Ghost's history on this phone (the AEDFM learns from
+   * it). Best effort: the run itself is already kept, and its one-minute
+   * paces also reach the server (services/studyLog.ts), where a new phone
+   * can rebuild the history from.
+   */
+  const addToGhostHistory = async () => {
     if (!run) return;
     try {
       // Points inside Privacy Zones were dropped before the run was saved;
       // this also drops any zone added since.
       const safePath = await stripPrivacyZones(run.path);
-      if (safePath.length < 2) {
-        Alert.alert(
-          "Ghost not saved",
-          "Most of this run was inside your Privacy Zones, so there's no route left to save. Your distance and XP still count.",
-        );
-        return;
-      }
-
-      // saveGhostRun is async and resolves to null on failure — without the
-      // await, the catch below could never see an error and the success alert
-      // fired even when the write failed.
+      if (safePath.length < 2) return;
       const saved = await saveGhostRun(meters, seconds, safePath);
-
-      if (!saved) {
-        Alert.alert("Ghost not saved", "This run couldn't be saved as a ghost. Try again.");
-        return;
-      }
-
+      if (!saved) return;
       onRunCompleted({
         id: Date.now(),
         date: Date.now(),
@@ -73,21 +67,20 @@ export default function SummaryScreen() {
         avg_speed: seconds > 0 ? (meters / seconds) * 3.6 : 0,
         path_data: JSON.stringify(safePath),
       });
-
-      setGhostSaved(true);
-    } catch {
-      Alert.alert("Ghost not saved", "This run couldn't be saved as a ghost. Try again.");
+    } catch (e) {
+      console.warn("Ghost history not updated:", e);
     }
   };
 
-  // The run joins the outbox, then syncs. Offline it waits on the phone and
-  // goes the next time Karela opens with a connection; every step is keyed
-  // to the run's id, so nothing is counted twice.
-  const handleFinalizeMission = async () => {
+  // Done keeps the run: it joins the outbox, then syncs. Offline it waits on
+  // the phone and goes the next time Karela opens with a connection; every
+  // step is keyed to the run's id, so nothing is counted twice.
+  const handleKeep = async () => {
     if (!user || !run) return;
     setIsSaving(true);
     try {
       queueRun(run.id, kcal, xp);
+      await addToGhostHistory();
       await syncRuns();
       if (getRun(run.id)) {
         Alert.alert(
@@ -102,6 +95,26 @@ export default function SummaryScreen() {
     } finally {
       setIsSaving(false);
     }
+  };
+
+  const leave = () => router.dismissTo("/drawer/dashboard");
+  const handleDiscard = () => {
+    if (!run) return;
+    Alert.alert("Discard this run?", "It won't count toward your distance, XP or streak, and your Ghost won't learn from it.", [
+      { text: "Keep it", style: "cancel" },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: () => {
+          discardRun(run.id);
+          leave();
+        },
+      },
+    ]);
+  };
+  const handleCloseUnkept = () => {
+    if (run) discardRun(run.id);
+    leave();
   };
 
   if (!run) {
@@ -169,6 +182,14 @@ export default function SummaryScreen() {
           </Card>
         </View>
         {!avgPace && <Text style={styles.paceNote}>Pace shows once a run is at least 100 m long.</Text>}
+        {check && !check.ok && (
+          <Card style={styles.notKept}>
+            <Text style={styles.notKeptTitle}>This run can&apos;t be kept</Text>
+            <Text style={styles.notKeptText}>
+              {check.reason} Runs need at least 50 m, 2 minutes and mostly walking or running to count.
+            </Text>
+          </Card>
+        )}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: insets.bottom + KARELA.space.lg }]}>
@@ -178,15 +199,14 @@ export default function SummaryScreen() {
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
-        <Button label="Save and finish" size="lg" block loading={isSaving} onPress={handleFinalizeMission} />
-        <Button
-          label={ghostSaved ? "Saved as your ghost" : "Save as ghost"}
-          variant="secondary"
-          icon={ghostSaved ? "checkmark" : "flash-outline"}
-          block
-          disabled={ghostSaved}
-          onPress={handleSaveGhost}
-        />
+        {check?.ok ? (
+          <>
+            <Button label="Done" size="lg" block loading={isSaving} onPress={handleKeep} />
+            <Button label="Discard this run" variant="secondary" block disabled={isSaving} onPress={handleDiscard} />
+          </>
+        ) : (
+          <Button label="Close" size="lg" block onPress={handleCloseUnkept} />
+        )}
       </View>
     </Screen>
   );
@@ -207,6 +227,9 @@ const styles = StyleSheet.create({
   tileLabel: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: 4 },
   xpRow: { flexDirection: "row", alignItems: "center" },
   paceNote: { ...KARELA.text.caption, color: KARELA.color.textMuted, marginTop: KARELA.space.sm },
+  notKept: { marginTop: KARELA.space.lg, gap: KARELA.space.xs },
+  notKeptTitle: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
+  notKeptText: { ...KARELA.text.callout, color: KARELA.color.textSecondary },
   footer: {
     position: "absolute",
     left: 0,
