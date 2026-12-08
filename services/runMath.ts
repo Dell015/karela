@@ -7,7 +7,12 @@
  */
 import { calculateDistance } from "@/services/tracker/geoUtils";
 
-export type TrackPoint = { latitude: number; longitude: number; isVehicle?: boolean; timestamp?: number };
+/**
+ * isVehicle: faster than running (VEHICLE_KMH, or a sustained-speed check).
+ * noSteps: the step counter saw too few steps for the distance (QA H4,
+ * services/tracker/motionCheck.ts). Neither kind of segment counts.
+ */
+export type TrackPoint = { latitude: number; longitude: number; isVehicle?: boolean; noSteps?: boolean; timestamp?: number };
 
 /** Faster than this is a vehicle, not running (the server uses the same cap). */
 export const VEHICLE_KMH = 35;
@@ -19,15 +24,15 @@ export const MIN_SAVE_M = 50;
 const MIN_PACE_M = 100;
 
 /**
- * Metres run along the path. Leaves out segments flagged as vehicle travel,
- * impossible jumps, and any segment whose index is in `skip` (paused time).
+ * Metres run along the path. Leaves out segments flagged as vehicle travel
+ * or as having no steps, impossible jumps, and any segment whose index is in `skip` (paused time).
  */
 export const pathDistance = (path: TrackPoint[], skip?: (segmentIndex: number) => boolean) => {
   let m = 0;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1];
     const b = path[i];
-    if (!a || !b || b.isVehicle || skip?.(i)) continue;
+    if (!a || !b || b.isVehicle || b.noSteps || skip?.(i)) continue;
     const d = calculateDistance(a, b);
     if (Number.isFinite(d) && d > 0 && d <= MAX_SEGMENT_M) m += d;
   }

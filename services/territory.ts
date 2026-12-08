@@ -73,7 +73,7 @@ const cachedLandmarks = async (): Promise<Landmark[]> => {
   }
 };
 
-type PathPoint = { latitude: number; longitude: number; isVehicle?: boolean };
+type PathPoint = { latitude: number; longitude: number; isVehicle?: boolean; noSteps?: boolean };
 
 /** Kilometres travelled inside each zone: segments with both ends inside count. */
 export const zoneDistances = (path: PathPoint[], landmarks: Landmark[]) => {
@@ -83,7 +83,7 @@ export const zoneDistances = (path: PathPoint[], landmarks: Landmark[]) => {
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1];
       const b = path[i];
-      if (!a || !b || b.isVehicle) continue; // rides in a vehicle never count
+      if (!a || !b || b.isVehicle || b.noSteps) continue; // rides and stretches with no steps never count
       if (calculateDistance(a, l) <= l.radius_m && calculateDistance(b, l) <= l.radius_m) {
         meters += calculateDistance(a, b);
       }
