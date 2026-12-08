@@ -16,13 +16,13 @@ import {
 
 // 1. SERVICES & AUTH
 import { useAuth } from "@/context/AuthContext";
-import { aiAllowed, GEMINI_MODEL } from "@/services/ai/aiService";
-import { ANI_DISCLOSURE, ANI_RULES } from "@/services/ai/aniPersona";
+import { aiAllowed, askAni } from "@/services/ai/aiService";
+import { ANI_DISCLOSURE } from "@/services/ai/aniPersona";
 import { TypingDots } from "@/components/motion/TypingDots";
-import { demoReply, hasDemoReply } from "@/services/ai/demoReplies";
+import { demoReply } from "@/services/ai/demoReplies";
 import { getProfile } from "@/services/database/supabase/profiles";
 import { getRecentRunMemories } from "@/services/database/supabase/runService";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { EdgeError } from "@/services/edgeFunctions";
 
 interface Message {
   id: string;
@@ -35,10 +35,6 @@ interface Message {
 /** How much of the chat goes back to Ani with each message. */
 const MAX_TURNS_SENT = 6;
 const MAX_TURN_CHARS = 400;
-
-// 2. INITIALIZE CLIENT
-const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || "";
-const genAI = new GoogleGenerativeAI(API_KEY);
 
 export default function AiCoach() {
   const router = useRouter();
@@ -117,11 +113,6 @@ export default function AiCoach() {
       return;
     }
 
-    if (!API_KEY && !hasDemoReply(textToSend)) {
-      Alert.alert("Ani isn't available", "Ani isn't set up in this version of the app yet.");
-      return;
-    }
-
     const userMsg: Message = {
       id: Date.now().toString(),
       text: textToSend,
@@ -134,36 +125,18 @@ export default function AiCoach() {
     setIsTyping(true);
 
     try {
-      if (!API_KEY) throw new Error("No Gemini key in this build.");
-      const stats = userProfile?.stats;
-
       // Ani remembers this conversation: the last few turns go with each message
-      // (not the error line). Kept short, so a long chat doesn't raise the cost.
-      const conversation = messages
+      // (not the error line). The server builds the prompt and adds her rules.
+      const history = messages
         .filter((m) => m.id !== "err")
         .slice(-MAX_TURNS_SENT)
-        .map((m) => `${m.sender === "user" ? "User" : "Ani"}: ${m.text.slice(0, MAX_TURN_CHARS)}`)
-        .join("\n");
-
-      const memoryPrompt =
-        recentMemories.length > 0
-          ? `Recent Runs: ${recentMemories.map((m) => m.summary).join(" | ")}`
-          : "No recent runs.";
-
-      const model = genAI.getGenerativeModel({
-        model: GEMINI_MODEL,
-        // 200 truncated coaching replies mid-sentence. 600 still keeps the
-        // per-message cost low while allowing a complete answer.
-        generationConfig: { maxOutputTokens: 600 },
+        .map((m) => ({ who: m.sender === "user" ? "user" : "ani", text: m.text.slice(0, MAX_TURN_CHARS) }));
+      const aiText = await askAni({
+        task: "chat",
+        message: textToSend,
+        history,
+        recentRuns: recentMemories.map((m) => m.summary),
       });
-
-      // OPTIMIZED: Compact system context — saves ~50% tokens per message
-      const result = await model.generateContent(
-        `${ANI_RULES} Athlete: ${userProfile?.displayName || "Strider"}, ${stats?.weight || 70}kg, level ${stats?.level || 1}. ${memoryPrompt} If off-topic, gently bring it back to running, walking or civic quests.${conversation ? `\n\nConversation so far:\n${conversation}` : ""}\n\nUser: ${textToSend}`
-      );
-
-      const response = result.response;
-      const aiText = response.text();
 
       const aiMsg: Message = {
         id: (Date.now() + 1).toString(),
@@ -199,11 +172,18 @@ export default function AiCoach() {
         return;
       }
       console.error("Coach Link Error:", error);
+      const code = error instanceof EdgeError ? error.code : "network";
+      const errText =
+        code === "daily_limit"
+          ? "That's all the chatting I can do today. Let's talk again tomorrow."
+          : code === "not_configured"
+            ? "Ani isn't set up on this server yet. Try again after the next update."
+            : "Sorry, I couldn't reply just now. Check your connection and try again.";
       setMessages((prev) => [
         ...prev,
         {
           id: "err",
-          text: "Sorry, I couldn't reply just now. Check your connection and try again.",
+          text: errText,
           sender: "ai",
           timestamp: new Date(),
         },
