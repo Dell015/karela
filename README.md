@@ -45,14 +45,12 @@ Create a `.env` file in the project root:
 ```env
 EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-EXPO_PUBLIC_GEMINI_API_KEY=your-gemini-api-key
-EXPO_PUBLIC_WEATHER_API_KEY=your-openweathermap-api-key
 EXPO_PUBLIC_GOOGLE_MAPS_API_KEY=your-google-maps-api-key
 ```
 
 `.env.example` is the template and the list of every variable. For cloud (EAS) builds, set the same variables in EAS too, or the release app stops at launch.
 
-> **Security note:** The `EXPO_PUBLIC_` prefix exposes these in the client bundle. The Supabase anon key is designed for this (protected by RLS). The Gemini key should ideally be proxied through a Supabase Edge Function in production.
+> **Security note:** The `EXPO_PUBLIC_` prefix exposes these in the client bundle. The Supabase anon key is designed for this (protected by RLS). The Gemini and OpenWeatherMap keys are **not** in the app: they are Edge Function secrets (`GEMINI_API_KEY`, `OPENWEATHER_API_KEY`) used by `supabase/functions/ani` and `supabase/functions/weather`. Set them in the Supabase dashboard under Edge Functions > Secrets.
 
 ### Running the App
 
@@ -417,7 +415,7 @@ Most of the server features need their SQL file run in Supabase first (see Datab
 - [x] Save runs on the phone with a UUID and an outbox so offline and crashed runs aren't lost; open the summary by id instead of from the URL (QA C5, C7)
 - [x] Award XP and Gems on the server, not the phone (QA C1, H2)
 - [ ] Background tracking with the screen locked (QA C6)
-- [ ] Move the Gemini and weather keys behind a Supabase Edge Function; give Ani chat memory (QA C3, H10)
+- [x] Move the Gemini and weather keys behind Supabase Edge Functions; give Ani chat memory (QA C3, H10)
 - [ ] Civic photos private with signed URLs; limit who can read reports; stop civic reward farming (QA H5, H6, C4)
 - [ ] Signup validation, consent and minimum age (QA H9)
 - [x] Wire up the 7-day onboarding (QA H3)
