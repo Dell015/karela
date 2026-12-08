@@ -39,6 +39,34 @@ export const pathDistance = (path: TrackPoint[], skip?: (segmentIndex: number) =
   return m;
 };
 
+/** A saved run must last at least this long (two one-minute segments). */
+export const MIN_KEEP_S = 120;
+/** At least this share of the distance moved must count as walking or running. */
+export const MIN_COUNTED_SHARE = 0.5;
+/** At least this many accepted GPS fixes. */
+export const MIN_KEEP_FIXES = 10;
+
+export type KeepCheck = { ok: true } | { ok: false; reason: string };
+
+/**
+ * Is this finished run a saved run? (the paper's definition): at least 50 m
+ * and 2 minutes, mostly counted as walking or running (not vehicle travel or
+ * stretches with no steps), and enough accurate GPS fixes. Runs that pass
+ * are kept automatically; the user can still discard them.
+ * @param meters counted distance (pathDistance, pauses left out)
+ */
+export const keepCheck = (meters: number, seconds: number, path: TrackPoint[]): KeepCheck => {
+  if (!(meters >= MIN_SAVE_M)) return { ok: false, reason: `It covered less than ${MIN_SAVE_M} m.` };
+  if (!(seconds >= MIN_KEEP_S)) return { ok: false, reason: "It lasted less than 2 minutes." };
+  if (path.length < MIN_KEEP_FIXES) return { ok: false, reason: "There weren't enough GPS readings. Try running in the open." };
+  // Everything moved, counted or not (still leaving out GPS jumps).
+  const moved = pathDistance(path.map(({ isVehicle: _v, noSteps: _n, ...p }) => p));
+  if (moved > 0 && meters / moved < MIN_COUNTED_SHARE) {
+    return { ok: false, reason: "Most of it didn't count as walking or running." };
+  }
+  return { ok: true };
+};
+
 /** XP: 1 per 10 m (aboutkarela.md, COMPUTATIONS.md). */
 export const xpFor = (meters: number) => (Number.isFinite(meters) && meters > 0 ? Math.floor(meters / 10) : 0);
 
