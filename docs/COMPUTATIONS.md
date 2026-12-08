@@ -174,15 +174,60 @@ t_fatigue ≥ 120 s
 default t_fatigue = 600 s (if no decay detected)
 ```
 
-### 3.4 Synthetic Best Run (ghost generation)
+**Implementation units for fitting:** the existing engine divides elapsed seconds by 60
+before estimating the stored per-minute rate. The 0.001 to 0.05 limits above
+apply to that stored per-minute value. No fitting code or limits changed.
 
-Ghost runs slightly ahead of the user's predicted failure point:
+### 3.4 Route independent ghost distance
+
+The AEDFM opponent is a distance-over-moving-time target. No recorded GPS route
+is replayed or used as the adaptive target's finish line.
+
 ```
-ghost_pace(t) = P(t) × (1 + GHOST_AHEAD_FACTOR)
-              = P(t) × 1.02
+ghost_pace(t) = P(t) × (1 + GHOST_AHEAD_FACTOR) = P(t) × 1.02
+k = model.lambda / 60                 # stored lambda is per minute; k is per second
+v = 1.02 × P_baseline
+
+t ≤ t_fatigue: D_ghost(t) = v × t
+t > t_fatigue: D_ghost(t) = v × [t_fatigue + (1 − exp(−k × (t − t_fatigue))) / k]
+k → 0:        D_ghost(t) = v × t
+
+gap = D_ghost(t) − D_user(t)
+positive gap = ghost ahead; negative gap = ghost behind
 ```
-Ghost position is generated every 5 seconds, interpolated along a reference
-route by cumulative distance.
+
+**Units:** sections 3.1 and 3.3 retain the original per-second mathematical
+notation. The existing implementation stores lambda per minute, and its forecast
+is `P_baseline × exp(−model.lambda × max(0, t − t_fatigue) / 60)`.
+The integral converts to `k` rather than changing that forecast, fitting,
+rolling baseline, calibration, confidence, or parameter limits. The implementation
+uses `-expm1(-k × delta) / k` for numerical stability near zero.
+
+The run's existing elapsed-time getter excludes pauses. A shared clock evaluates
+the opponent at most once per second. `D_user` is the same filtered
+`services/runMath.ts:pathDistance` value displayed by the HUD, including its
+pause and vehicle exclusions. Both HUD sizes show the same gap; Resonance tests
+`gap > 0` to determine whether the ghost is ahead.
+
+Map placement is separate from scoring:
+
+- With flags, draw the ghost at `D_ghost` along the complete current planned
+  flag path, clamped at the final flag for drawing only. Preserve the complete
+  plan separately from the gold remaining route, which is trimmed during travel.
+- Beyond a 35 m path tolerance, or without flags, use today's trail. A behind
+  ghost is drawn `abs(gap)` metres back through HUD-counted trail segments.
+- An ahead ghost without a usable planned path stays at the user's coordinate;
+  its lead is shown only in the HUD. No future location is invented.
+- Moving, adding, or deleting flags changes only placement. It does not change
+  the selected opponent, elapsed time, forecast distance, or gap calculation.
+- Coordinates are sampled at 1 Hz and passed as live marker coordinate props.
+  Native animation is an optional transition; movement does not depend on that
+  command succeeding. Reduced-motion settings disable the transition.
+
+**Limitation:** the model assumes comparable effort on any path. Hills, surface,
+weather, and unmarked stops are not modeled. Explicit in-app pauses freeze the
+race clock; this does not make the forecast terrain-aware or measure physiological
+fatigue directly.
 
 ### 3.5 Reinforcement Calibration (per-run feedback)
 
@@ -224,10 +269,23 @@ Grows linearly to 1.0 at 10 runs.
 ### 3.7 Fallback Hierarchy
 
 ```
-runs ≥ 3   → Adaptive Ghost (Synthetic Best Run)
-runs 1–2   → Personal Best (static replay of best run)
-runs = 0   → Ani Pacer (no ghost; UI prompts first run)
+runs ≥ 3   → Adaptive ghost: closed-form forecast distance over moving time
+runs 1–2   → Your best run: saved cumulative distance over time, without coordinates
+runs = 0   → Ani Pacer: constant 1.4 m/s distance target
 ```
+
+The existing longest-distance criterion selects the personal best from the recent
+28-day history. Its cumulative profile is interpolated at each moving second and
+holds its final distance after the saved duration. Legacy GPS timestamps are
+normalized to the saved moving duration and cumulative distance is scaled to the
+saved total; exact historical pause placement cannot be recovered from legacy
+rows. If timing detail is unusable, the fallback uses the saved distance/duration
+as a constant-speed profile. Old coordinates never become today's ghost route.
+
+The static RQ1 study arm keeps this personal-best profile even with three or more
+runs. Both study arms use distance over time. Ani Pacer reuses the old 1.4 m/s
+metadata value as `ANI_PACER_SPEED_MPS`; the owner still needs to confirm that
+game setting. There is no new claim that it is a population average.
 
 ---
 

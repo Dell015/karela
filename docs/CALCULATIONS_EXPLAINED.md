@@ -341,41 +341,48 @@ confidence = min(1, number of runs / 10)
 
 Confidence grows to 1.0 at 10 runs. Quests use the model only when confidence > 0.3 (4 runs or more).
 
-### 4.8 Step 6: building the ghost for the next run
+### 4.8 Step 6: forecast distance for the next run
 
-```
-reference route = the path of the most recent ghost run
-for t = 0, 5, 10, ... up to 1,800 s (30 min):
-    place the ghost at "distance so far" along the reference route
-    ghost speed  = P(t) × 1.02          (2% ahead of the predicted speed)
-    distance so far = distance so far + ghost speed × 5
-stop when the ghost reaches the end of the reference route
-```
+The ghost races a distance-over-time target on any path. Its speed is the existing
+forecast multiplied by 1.02. The pure `ghostDistanceAt(tSeconds, model)`
+function integrates that speed exactly, converting the stored per-minute lambda
+to a per-second rate. See COMPUTATIONS.md section 3.4 for the closed form.
 
-**Example:** at 2.5 m/s before fatigue, the ghost covers 2.5 × 1.02 × 600 = 1,530 m in the first 10 minutes.
+**Example:** at 2.5 m/s before fatigue, the ghost covers
+2.5 × 1.02 × 600 = 1,530 m in the first 10 moving minutes. It is not limited by
+an old route's length or the former 30-minute generated waypoint list.
 
 ### 4.9 Which ghost the user gets
 
 | Ghost runs in the last 28 days | Ghost used |
 | --- | --- |
-| 0 | "Ani Pacer": no ghost on the map, the app asks for a first run |
-| 1 or 2 | Personal best: a replay of the longest saved run |
-| 3 or more | Adaptive ghost (4.8). It falls back to the personal best if the latest route has fewer than 2 points. |
+| 0 | Ani Pacer: a constant 1.4 m/s distance target, pending owner confirmation of the existing game pace. |
+| 1 or 2 | Your best run: cumulative distance over time from the longest saved run, without route replay. |
+| 3 or more | Adaptive ghost: the model's distance integral; no reference route is required. |
 
-The model is rebuilt from scratch (4.4 and 4.5) when there is no model, when it is more than 24 hours old, or when there are more runs than the model was built from.
+The static study arm keeps Your best run at every nonzero run count. Rebuilding,
+fitting, calibration, and confidence rules are unchanged. Legacy personal-best
+timestamps are normalized to the saved moving duration; missing detail falls back
+to saved distance divided by duration.
 
-### 4.10 Moving the ghost during a run
+### 4.10 Drawing and comparing the ghost
 
-Four times a second, the ghost's position is found by time:
+Once per second, the existing pause-aware elapsed-time getter drives the chosen
+opponent. The live gap is `ghost distance − HUD user distance`. Positive
+means Ghost ahead; negative means Ghost behind. Collapsed and full HUD views show
+the same value. Resonance uses the same sign convention.
 
-```
-target time = ghost start time + time since the user pressed Start
-find the two ghost points either side of the target time
-ratio    = (target − earlier point time) / (later point time − earlier point time)
-position = earlier + (later − earlier) × ratio          (straight-line interpolation)
-```
+The marker is placed along the full current flag path when the user is on it,
+clamped at the final flag for drawing only. Without flags, or more than 35 m off
+the path, a behind ghost sits that gap distance back on today's valid trail. An
+ahead ghost sits at the user and the HUD conveys its lead. Every one-second sample
+updates the live marker coordinate prop. Native animation is optional and respects
+Reduce Motion; an ignored animation command cannot pin the coordinate to its start.
 
-If the user's run outlasts the ghost, the ghost waits at its finish line.
+Flags can be edited during the run. Their complete path is separate from the gold
+remaining line, so trimming or changing the plan cannot reset the opponent's
+distance. The forecast assumes comparable effort across paths; hills and unmarked
+stops are not modeled.
 
 ### 4.11 Learning after each run (calibration)
 
@@ -1080,14 +1087,14 @@ These are differences between `docs/aboutkarela.md` / `docs/COMPUTATIONS.md` and
 | 1 | Pedometer "double lock" | Distance counts only with GPS **and** steps | The saved distance (`pathDistance`) doesn't check steps. The step-checked total isn't used anywhere. |
 | 2 | Ghost decay strength (RQ1) | Ghost slows gently after fatigue | **Fixed 2026-11-30:** λ is now per minute (same limits, 0.001 to 0.05). The default predicts about 82% of baseline 20 min after fatigue. |
 | 3 | Ghost calibration (RQ1) | Ghost learns after every run | **Fixed 2026-11-30:** calibration is stored as bounded corrections and re-applied after each rebuild. Note it still only runs when the user taps Save as ghost. |
-| 4 | Ghost route | Ghost follows your route | The ghost follows the route of the **latest saved ghost run**, wherever the user runs today. |
+| 4 | Ghost route | Ghost follows your current plan or trail | **Changed 2026-12-08:** scoring is distance over moving time. Only current flags or today's trail determine marker placement. |
 | 5 | Ghost model use | Quests and Resonance adapt to the model | Quest screens and the run screen pass `decayModel: null`, so the model never shapes quests or stamina. |
 | 6 | Sector Gems | Only sectors where you beat the ghost pay | Every 500 m pays 5 Gems. |
 | 7 | Civic "verified" reward | 200 XP when your report verifies a node | Every report after the 3rd reporter also gets the 200 XP and 20 Gems, because consensus is checked again on each report. |
 | 8 | Civic duplicate day | Philippine day | The duplicate check uses the database date (UTC), so "today" changes at 8 AM in Manila. |
 | 9 | Aging nodes | A new report keeps a node alive | A report near an **aging** node starts a new pending node instead of reviving it. |
 | 10 | Civic Contribution Score | The main thesis impact metric | Defined but not used. No LGU metrics are computed. |
-| 11 | Resonance (RQ3) | Model-based fatigue | Only the speed and time heuristic runs. `isGhostAhead` is always false. |
+| 11 | Resonance (RQ3) | Model-based fatigue | The speed and time heuristic still runs. Ghost-ahead input now follows the route-independent gap; the optional decay-model stamina branch remains unused. |
 | 12 | Speed quests | Hold a target speed | Counted by distance only; the speed isn't checked. |
 | 13 | Streak quests | "5 runs out of 7 days" | +1 per run, so 5 runs in one day completes it. |
 | 14 | Quest Gems | Phone shows e.g. "3 reports × 10 Gems" | The server pays fixed amounts: civic +10, weekly +5, monthly +15. |
@@ -1125,8 +1132,8 @@ These are differences between `docs/aboutkarela.md` / `docs/COMPUTATIONS.md` and
 | λ range / default | 0.001 to 0.05 / 0.01 (per minute) | `AdaptiveGhostEngine.ts` |
 | t_fatigue min / default | 120 s / 600 s | `AdaptiveGhostEngine.ts` |
 | Ghost ahead | 2% | `AdaptiveGhostEngine.ts` |
-| Ghost step | 5 s, 30 min | `AdaptiveGhostEngine.ts`, `maps.tsx` |
-| Ghost redraw | 250 ms | `useLocationEngine.ts` |
+| Ghost distance | Closed-form integral, no generated time horizon | `AdaptiveGhostEngine.ts` |
+| Ghost target update | 1,000 ms with native coordinate animation | `GhostEngine.ts`, `GhostMarker.tsx` |
 | Civic radius ε | 25 m | `karela_reward_rules`, `check_spatial_consensus` |
 | Civic reporters needed | 3 | `check_spatial_consensus` |
 | Civic time window | 72 h | `check_spatial_consensus`, `apply_temporal_decay` |
