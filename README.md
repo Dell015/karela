@@ -441,6 +441,7 @@ Most of the server features need their SQL file run in Supabase first (see Datab
 | [docs/COMPUTATIONS.md](./docs/COMPUTATIONS.md) | Algorithm computations and formulas |
 | [docs/GHOST_ROUTE_INDEPENDENCE_LOG.md](./docs/GHOST_ROUTE_INDEPENDENCE_LOG.md) | AEDFM route-independent ghost changes, tests, and phone checklist |
 | [docs/SDK_UPGRADE_LOG.md](./docs/SDK_UPGRADE_LOG.md) | Record of Expo SDK upgrades |
+| [docs/STUDY_GUIDE.md](./docs/STUDY_GUIDE.md) | RQ1 study: enrolling participants, what is logged, analysis queries |
 | [supabase/tests/README.md](./supabase/tests/README.md) | How to run the SQL tests |
 | [website-v2/BACKLOG.md](./website-v2/BACKLOG.md) | Landing page to-do list |
 
