@@ -1,6 +1,26 @@
-import { useState, useEffect, useRef } from 'react';
-import { Alert, Linking } from 'react-native';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Pedometer } from 'expo-sensors';
+import { getMotionPermission } from '@/services/motionPermissions';
+import { useState, useEffect, useRef } from 'react';
+import { Alert, AppState, Linking, Platform } from 'react-native';
+
+const showMotionSettingsAlert = () => {
+  const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+  const appName = isExpoGo ? 'Expo Go' : 'Karela';
+  const isAndroid = Platform.OS === 'android';
+  const instructions = isAndroid
+    ? `Tap Open Settings to open ${appName}'s app settings, then:\n1. Tap Permissions.\n2. Tap Physical activity.\n3. Choose Allow.\n\nReturn to Karela when you are done.`
+    : `Tap Open Settings and turn on Motion & Fitness for ${appName}, then return to Karela.`;
+
+  Alert.alert(
+    isAndroid ? 'Allow physical activity' : 'Allow motion access',
+    `Karela uses motion data to tell running apart from riding in a vehicle, so your distance counts fairly.\n\n${instructions}`,
+    [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Open Settings', onPress: () => Linking.openSettings() },
+    ],
+  );
+};
 
 export const useMotionShield = () => {
   const [isPhysicallyMoving, setIsPhysicallyMoving] = useState(false);
@@ -11,63 +31,73 @@ export const useMotionShield = () => {
   useEffect(() => {
     let subscription: ReturnType<typeof Pedometer.watchStepCount> | null = null;
     let cancelled = false;
+    let checking = false;
 
-    const watchMovement = async () => {
-      // Check hardware availability first
-      const isAvailable = await Pedometer.isAvailableAsync();
-      if (!isAvailable || cancelled) return;
-
-      // Request Motion & Fitness permission explicitly (iOS requires this)
-      const { status: existing } = await Pedometer.getPermissionsAsync();
-
-      let granted = existing === 'granted';
-
-      if (!granted) {
-        const { status } = await Pedometer.requestPermissionsAsync();
-        granted = status === 'granted';
-      }
-
-      if (!granted) {
-        setPermissionDenied(true);
-        Alert.alert(
-          "Allow motion access",
-          "Karela uses motion data to tell running apart from riding in a vehicle, so your distance counts fairly. Turn it on in Settings > Privacy & Security > Motion & Fitness.",
-          [
-            { text: "Skip", style: "cancel" },
-            { text: "Open Settings", onPress: () => Linking.openSettings() },
-          ]
-        );
-        return;
-      }
-
-      if (cancelled) return;
-
-      subscription = Pedometer.watchStepCount(result => {
-        setStepCount(result.steps);
-        setIsPhysicallyMoving(true);
-
-        // Clear any existing timeout before setting a new one
-        if (timeoutRef.current) {
-          clearTimeout(timeoutRef.current);
-        }
-
-        // Reset movement flag after 5 seconds of no new steps
-        timeoutRef.current = setTimeout(() => {
-          setIsPhysicallyMoving(false);
-          timeoutRef.current = null;
-        }, 5000);
-      });
-    };
-
-    watchMovement();
-
-    return () => {
-      cancelled = true;
-      if (subscription) subscription.remove();
+    const stopWatching = () => {
+      subscription?.remove();
+      subscription = null;
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
       }
+    };
+
+    const watchMovement = async (requestPermission: boolean) => {
+      // Returning from a system permission prompt can also emit "active".
+      if (cancelled || checking) return;
+      checking = true;
+
+      try {
+        const permission = await getMotionPermission(requestPermission);
+        if (cancelled) return;
+
+        // Expo Go and missing hardware cannot be fixed in phone settings.
+        if (permission.status === 'expo-go' || permission.status === 'unavailable') {
+          setPermissionDenied(false);
+          return;
+        }
+
+        const granted = permission.status === 'granted';
+        setPermissionDenied(!granted);
+
+        if (!granted) {
+          stopWatching();
+          setIsPhysicallyMoving(false);
+          // Re-check silently after Settings; do not keep showing the dialog.
+          if (requestPermission) showMotionSettingsAlert();
+          return;
+        }
+
+        if (subscription) return;
+        subscription = Pedometer.watchStepCount(result => {
+          if (cancelled) return;
+          setStepCount(result.steps);
+          setIsPhysicallyMoving(true);
+
+          if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
+          // Reset movement flag after 5 seconds of no new steps.
+          timeoutRef.current = setTimeout(() => {
+            setIsPhysicallyMoving(false);
+            timeoutRef.current = null;
+          }, 5000);
+        });
+      } catch (error) {
+        if (!cancelled) console.warn('Motion sensor setup failed:', error);
+      } finally {
+        checking = false;
+      }
+    };
+
+    const appStateSubscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void watchMovement(false);
+    });
+    void watchMovement(true);
+
+    return () => {
+      cancelled = true;
+      appStateSubscription.remove();
+      stopWatching();
     };
   }, []);
 

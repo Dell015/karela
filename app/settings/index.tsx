@@ -30,7 +30,8 @@ import {
   scheduleDailyReminder,
 } from "@/services/reminders";
 import { KARELA } from "@/styles/designSystem";
-import Constants from "expo-constants";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { getMotionPermission, isAndroidExpoGo, MotionPermissionStatus, requiresMotionPermission } from "@/services/motionPermissions";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -39,6 +40,7 @@ import {
   Alert,
   AppState,
   Pressable,
+  Platform,
   ScrollView,
   Share,
   StatusBar,
@@ -53,9 +55,12 @@ interface Permissions {
   location: LocationAccess;
   notifications: PermissionState;
   camera: PermissionState;
+  motion: MotionPermissionStatus | "error";
 }
 
 const DELETE_WORD = "DELETE";
+const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
+const permissionAppName = isExpoGo ? "Expo Go" : "Karela";
 
 const STUDY_LABEL = { none: "Not in a study", adaptive: "Adaptive Ghost", static: "Static Ghost (control)" } as const;
 
@@ -70,19 +75,20 @@ export default function SettingsScreen() {
 
   const readPermissions = useCallback(async () => {
     try {
-      const [fg, bg, notif, cam] = await Promise.all([
+      const [fg, bg, notif, cam, motion] = await Promise.all([
         Location.getForegroundPermissionsAsync(),
-        Location.getBackgroundPermissionsAsync(),
+        isExpoGo ? Promise.resolve(null) : Location.getBackgroundPermissionsAsync(),
         getNotificationPermission(),
         ImagePicker.getCameraPermissionsAsync(),
+        getMotionPermission().catch(() => ({ status: "error" as const })),
       ]);
       const location: LocationAccess =
         fg.status !== "granted"
           ? (fg.status as "denied" | "undetermined")
-          : bg.status === "granted"
+          : bg?.status === "granted"
             ? "always"
             : "while-using";
-      setPerms({ location, notifications: notif, camera: cam.status as PermissionState });
+      setPerms({ location, notifications: notif, camera: cam.status as PermissionState, motion: motion.status });
     } catch (e) {
       console.warn("Permission read failed:", e);
     }
@@ -102,9 +108,11 @@ export default function SettingsScreen() {
   }, [readPermissions]);
 
   const askOrOpenSettings = async (
-    state: PermissionState | LocationAccess | undefined,
+    state: PermissionState | LocationAccess | MotionPermissionStatus | "error" | undefined,
     request: () => Promise<unknown>,
   ) => {
+    if (!state || state === "expo-go" || state === "unavailable") return;
+    if (state === "error") { await readPermissions(); return; }
     if (state === "undetermined") {
       await request();
       readPermissions();
@@ -125,7 +133,7 @@ export default function SettingsScreen() {
         if (!allowed) {
           Alert.alert(
             "Notifications are off",
-            "Turn on notifications for Karela in your phone settings, then switch the reminder on again.",
+            `Turn on notifications for ${permissionAppName} in your phone settings, then switch the reminder on again.`,
             [
               { text: "Not now", style: "cancel" },
               { text: "Open settings", onPress: openAppSettings },
@@ -265,6 +273,20 @@ export default function SettingsScreen() {
 
   const notifValue = simpleValue(perms?.notifications);
   const cameraValue = simpleValue(perms?.camera);
+  const motionValue = perms?.motion === "expo-go"
+    ? { text: "Unavailable", tone: "muted" as const }
+    : perms?.motion === "unavailable"
+      ? { text: "No sensor", tone: "muted" as const }
+      : perms?.motion === "error"
+        ? { text: "Check failed", tone: "warn" as const }
+        : simpleValue(perms?.motion);
+  const permissionFootnote = isExpoGo
+    ? "Phone settings show Expo Go because it hosts Karela. Screen-off run recording is unavailable here. Keep Karela on screen for GPS tracking."
+    : Platform.OS === "android" && Number(Platform.Version) < 29
+      ? "Tap one to change it. This Android version has no separate background location or physical activity permission."
+      : Platform.OS === "android"
+        ? 'Tap one to change it. For screen-off recording, allow background location when asked. On Android 11 or later, choose "Allow all the time" in app settings. Menu labels vary by phone.'
+        : 'Tap one to change it. Set location to "Always" so a run keeps tracking while your screen is off.';
 
   const zoneCount = local?.privacyZones.length ?? 0;
   const reminderOn = !!local?.reminderEnabled;
@@ -354,7 +376,7 @@ export default function SettingsScreen() {
             label="Daily reminder"
             sublabel={
               reminderBlocked
-                ? "Notifications are off for Karela. Turn them on in your phone settings."
+                ? `Notifications are off for ${permissionAppName}. Turn them on in your phone settings.`
                 : reminderOn
                   ? `Every day at ${formatHour(local!.reminderHour)}`
                   : "A gentle nudge to move, once a day"
@@ -386,12 +408,12 @@ export default function SettingsScreen() {
 
         <SettingsGroup
           title="Permissions"
-          footnote={'Tap one to change it. Set location to "Always" so a run keeps tracking while your screen is off.'}
+          footnote={permissionFootnote}
         >
           <SettingsRow
             icon="navigate-outline"
             label="Location"
-            sublabel="Tracks your runs and shows reports near you"
+            sublabel={isExpoGo ? "GPS tracking while Karela stays on screen" : "Tracks your runs and shows reports near you"}
             value={locationValue.text}
             valueTone={locationValue.tone}
             onPress={() =>
@@ -415,6 +437,22 @@ export default function SettingsScreen() {
             onPress={() =>
               askOrOpenSettings(perms?.camera, ImagePicker.requestCameraPermissionsAsync)
             }
+          />
+          <SettingsRow
+            icon="walk-outline"
+            label={Platform.OS === "android" ? "Physical activity" : "Motion & Fitness"}
+            sublabel={perms?.motion === "expo-go"
+              ? "Step tracking is not available in Expo Go on Android. Phone settings cannot enable it."
+              : perms?.motion === "unavailable"
+                ? "This device does not provide a step counter"
+                : !requiresMotionPermission()
+                  ? "Step tracking does not need a separate permission on this Android version"
+                  : "Uses steps to help detect movement during runs"}
+            value={motionValue.text}
+            valueTone={motionValue.tone}
+            onPress={isAndroidExpoGo() || !requiresMotionPermission() || perms?.motion === "unavailable"
+              ? undefined
+              : () => askOrOpenSettings(perms?.motion, () => getMotionPermission(true))}
             last
           />
         </SettingsGroup>

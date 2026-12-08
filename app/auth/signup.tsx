@@ -17,6 +17,7 @@ import {
 } from "react-native";
 import { registerUser } from "../../services/database/supabase/auth";
 import { Ionicons } from "@expo/vector-icons";
+import Svg, { Path } from "react-native-svg";
 import {
     SignupErrors,
     toNumber,
@@ -79,6 +80,23 @@ const UserInput = ({
     )}
   </View>
 );
+
+/** Draw consent controls without relying on icon-font loading on Android. */
+function CheckboxIndicator({ checked }: { checked: boolean }) {
+  return (
+    <View
+      style={[styles.checkBox, checked && styles.checkBoxChecked]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {checked && (
+        <Svg width={18} height={18} viewBox="0 0 24 24">
+          <Path d="M5 12l4 4L19 6" fill="none" stroke={KARELA.color.onBright} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      )}
+    </View>
+  );
+}
 
 export default function Signup() {
   const router = useRouter();
@@ -244,11 +262,7 @@ export default function Signup() {
                 style={styles.checkRow}
                 hitSlop={8}
               >
-                <Ionicons
-                  name={agreed ? "checkbox" : "square-outline"}
-                  size={24}
-                  color={agreed ? KARELA.color.brand : KARELA.color.textMuted}
-                />
+                <CheckboxIndicator checked={agreed} />
                 <Text style={styles.checkLabel}>I&apos;ve read this and agree. I&apos;m 18 or older.</Text>
               </Pressable>
               {!!errors.agreed && (
@@ -271,11 +285,7 @@ export default function Signup() {
                 style={styles.checkRow}
                 hitSlop={8}
               >
-                <Ionicons
-                  name={aniConsent ? "checkbox" : "square-outline"}
-                  size={24}
-                  color={aniConsent ? KARELA.color.brand : KARELA.color.textMuted}
-                />
+                <CheckboxIndicator checked={aniConsent} />
                 <Text style={styles.checkLabel}>Let Ani use Google Gemini (optional)</Text>
               </Pressable>
             </View>
@@ -346,7 +356,19 @@ const styles = StyleSheet.create({
   consentBox: { gap: KARELA.space.md },
   consentText: { color: KARELA.color.textMuted, fontSize: 13, lineHeight: 19, fontFamily: KARELA.font.regular },
   checkRow: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md, minHeight: KARELA.tap },
-  checkLabel: { color: KARELA.color.textPrimary, fontSize: 14, fontFamily: KARELA.font.medium, flexShrink: 1 },
+  checkBox: {
+    width: 24,
+    height: 24,
+    flexShrink: 0,
+    borderWidth: 2,
+    borderRadius: 6,
+    borderColor: KARELA.color.textSecondary,
+    backgroundColor: KARELA.color.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkBoxChecked: { borderColor: KARELA.color.brand, backgroundColor: KARELA.color.brand },
+  checkLabel: { color: KARELA.color.textPrimary, fontSize: 14, fontFamily: KARELA.font.medium, flex: 1 },
   input: {
     fontFamily: KARELA.font.regular,
     color: KARELA.color.textPrimary,

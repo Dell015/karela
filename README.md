@@ -6,6 +6,7 @@ Karela combines adaptive running algorithms with crowdsourced urban sensing — 
 
 > For the full project vision, specification, algorithms, and research framework, see **[docs/aboutkarela.md](./docs/aboutkarela.md)**.
 > For what is built today and what is left, see **[docs/QA_REPORT.md](./docs/QA_REPORT.md)**.
+> For the Android checkbox and permission fixes, Expo Go limits, and verification log, see **[docs/ANDROID_PERMISSION_FIX_LOG.md](./docs/ANDROID_PERMISSION_FIX_LOG.md)**.
 
 ---
 

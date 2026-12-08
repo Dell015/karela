@@ -1,4 +1,12 @@
-import * as Notifications from "expo-notifications";
+import {
+  AndroidImportance,
+  SchedulableTriggerInputTypes,
+  cancelScheduledNotificationAsync,
+  getPermissionsAsync,
+  requestPermissionsAsync,
+  scheduleNotificationAsync,
+  setNotificationChannelAsync,
+} from "expo-notifications";
 import { Linking, Platform } from "react-native";
 
 /**
@@ -13,35 +21,40 @@ const CHANNEL_ID = "reminders";
 export type PermissionState = "granted" | "denied" | "undetermined";
 
 export const getNotificationPermission = async (): Promise<PermissionState> => {
-  const { status } = await Notifications.getPermissionsAsync();
+  const { status } = await getPermissionsAsync();
   return status as PermissionState;
 };
 
-/** Asks for notification permission if it hasn't been decided yet. */
+const ensureReminderChannel = async () => {
+  if (Platform.OS === "android") {
+    await setNotificationChannelAsync(CHANNEL_ID, {
+      name: "Daily reminder",
+      importance: AndroidImportance.DEFAULT,
+    });
+  }
+};
+
+/** Request only while the OS permits it; Android 13+ also needs a channel. */
 export const ensureNotificationPermission = async (): Promise<boolean> => {
-  const current = await getNotificationPermission();
-  if (current === "granted") return true;
-  if (current === "denied") return false; // only the OS settings can change it now
-  const { status } = await Notifications.requestPermissionsAsync();
+  const current = await getPermissionsAsync();
+  if (current.status === "granted") return true;
+  if (!current.canAskAgain) return false;
+  await ensureReminderChannel();
+  const { status } = await requestPermissionsAsync();
   return status === "granted";
 };
 
 export const scheduleDailyReminder = async (hour: number) => {
-  if (Platform.OS === "android") {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: "Daily reminder",
-      importance: Notifications.AndroidImportance.DEFAULT,
-    });
-  }
+  await ensureReminderChannel();
   await cancelDailyReminder();
-  await Notifications.scheduleNotificationAsync({
+  await scheduleNotificationAsync({
     identifier: REMINDER_ID,
     content: {
       title: "Time to move",
       body: "A 10-minute walk still counts toward your streak.",
     },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      type: SchedulableTriggerInputTypes.DAILY,
       hour,
       minute: 0,
       channelId: CHANNEL_ID,
@@ -51,7 +64,7 @@ export const scheduleDailyReminder = async (hour: number) => {
 
 export const cancelDailyReminder = async () => {
   try {
-    await Notifications.cancelScheduledNotificationAsync(REMINDER_ID);
+    await cancelScheduledNotificationAsync(REMINDER_ID);
   } catch {
     // Nothing was scheduled.
   }

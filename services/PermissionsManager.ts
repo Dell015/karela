@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Location from 'expo-location';
-import { Alert, Linking } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 
 const BG_ASKED_KEY = 'karela.bgLocationAsked';
 
@@ -26,7 +26,7 @@ export const PermissionManager = {
     },
 
     requestBackgroundForRun: async (): Promise<void> => {
-        // Expo Go can't ask for background location (its Info.plist lacks the keys).
+        // Background location is unsupported in Expo Go on both Android and iOS.
         if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return;
         try {
             if ((await Location.getBackgroundPermissionsAsync()).status === 'granted') return;
@@ -41,7 +41,10 @@ export const PermissionManager = {
                     'Karela uses your location in the background to keep recording your run ' +
                         '(distance, route and your Ghost) when the screen is locked or the app ' +
                         'is closed. It only does this during a run you start, and stops when you ' +
-                        'finish. You can still run without it if you keep the screen on.',
+                        'finish. You can still run without it if you keep the screen on.' +
+                        (Platform.OS === 'android' && Number(Platform.Version) >= 30
+                            ? '\n\nOn the next screen, choose Allow all the time. If app info opens, tap Permissions > Location first.'
+                            : ''),
                     [
                         { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
                         { text: 'Continue', onPress: () => resolve(true) },
@@ -60,9 +63,16 @@ export const PermissionManager = {
     },
 
     showDeniedAlert: () => {
+        const appName = Constants.executionEnvironment === ExecutionEnvironment.StoreClient ? "Expo Go" : "Karela";
+        const locationChoice = Platform.OS === "android"
+            ? (Number(Platform.Version) >= 29 ? "Permissions > Location > Allow only while using the app" : "Permissions > Location > Allow")
+            : "Location > While Using the App";
+        const preciseHint = Platform.OS === "android" && Number(Platform.Version) >= 31
+            ? " If shown, turn on Use precise location for run tracking."
+            : "";
         Alert.alert(
             "Location is off",
-            "Karela needs your location to track runs. Turn on location for Karela in Settings.",
+            `Karela needs your location to track runs. Open ${appName} settings, then choose ${locationChoice}.${preciseHint}`,
             [
                 { text: "Cancel", style: "cancel" },
                 { text: "Open Settings", onPress: () => Linking.openSettings() }

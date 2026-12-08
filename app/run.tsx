@@ -47,6 +47,7 @@ import {
 } from "@/services/engines/ResonanceSystem";
 import { useLocalSettings } from "@/services/localSettings";
 import { PermissionManager } from "@/services/PermissionsManager";
+import { isAndroidExpoGo } from "@/services/motionPermissions";
 import { fetchRunWeather, isUnsafeToRun, type RunWeather } from "@/services/weatherSafety";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { bayanihanMapStyle, ghostMapStyle } from "@/styles/ghostMapStyle";
@@ -1200,6 +1201,11 @@ export default function MapScreen() {
                   <Text style={styles.readyText}>Racing your ghost</Text>
                 </View>
               ) : null}
+              {isAndroidExpoGo() && (
+                <Text style={{ ...KARELA.text.callout, color: KARELA.color.textSecondary, marginTop: KARELA.space.sm }}>
+                  Expo Go: GPS tracking only. Keep Karela on screen; step tracking is unavailable.
+                </Text>
+              )}
               <Button label="Start run" icon="play" size="lg" block onPress={handleStartRace} style={{ marginTop: KARELA.space.md }} />
             </Glass>
           )
