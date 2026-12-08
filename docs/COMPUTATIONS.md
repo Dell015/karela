@@ -69,8 +69,20 @@ Q = 1.5  otherwise          (walking / stationary)
      reject if distanceMoved < 2.5 m          (jitter while standing)
      reject if distanceMoved > 100 m          (GPS spike / teleport)
      reject if impliedSpeed > 12.5 m/s AND not vehicle  (faster than human)
-5. Distance Accumulation: add distance only if (not vehicle) AND (pedometer active)
+5. Running checks (live fixes, last 30 s; services/tracker/motionCheck.ts, QA H4):
+     vehicle  if average speed > 25 km/h held for 20 s or more
+     noSteps  if the step counter is on, ≥ 40 m and ≥ 15 s are covered,
+              and steps < 0.25 × metres
+6. Distance Accumulation: add distance only if (not vehicle) AND (not noSteps)
 ```
+
+**Why 0.25 steps per metre.** Running and walking take about 0.45 (sprinting)
+to 1.4 (walking) steps per metre; a bike or a vehicle gives close to none. The
+gap leaves room for GPS error and step-counter lag. The step check needs the
+phone's step counter: it is off in Expo Go on Android and when Physical
+activity is denied, and then only the speed checks run. Points recorded with the
+screen locked get the speed checks only, because the step counter isn't read in
+the background. These thresholds are first estimates to confirm on a phone.
 
 **Implied speed** (outlier check):
 ```
@@ -476,7 +488,7 @@ civic_XP     = civic_XP_raw × 1.25 while a Bayanihan Boost is active (24 h)
 
 | Source | Gems | Status |
 |--------|------|--------|
-| Sector Bonus (per 500 m of a run) | 5 | Built (server, `finish_run`) |
+| Sector Bonus (per 500 m sector won against the ghost) | 5 | Built (server, `finish_run`, `22_sector_gems.sql`) |
 | Civic report sent (pending) | 5, plus 50 XP | Built (server, `submit_civic_report`; paid before confirmation, QA C4) |
 | Civic report that verifies a node (the 3rd nearby report) | 20, plus 200 XP | Built (server, `submit_civic_report`) |
 | Iron Streak guild badge (every member on a 7-day streak) | 500, split equally, once | Built (server) |
@@ -485,11 +497,13 @@ civic_XP     = civic_XP_raw × 1.25 while a Bayanihan Boost is active (24 h)
 
 **Sector calculation:**
 ```
-total_sectors = floor(distance_meters / 500)
-gems_earned = total_sectors × 5
+won     = 500 m lines crossed while ahead of the ghost (gap < 0), on the phone
+paid    = min(won, floor(paid_distance_m / 500))           on the server
+gems    = paid × 5   (then guild and Scout Pass boosts)
 ```
-The spec pays only sectors where you beat the ghost. Today every 500 m sector
-pays (QA H4).
+With the ghost off, no sector is won. The server can't see the ghost, so it
+trusts the phone's count only up to one sector per 500 m it counts. An app that
+doesn't send the count gets no sector Gems (QA H4).
 
 ### 6.4 Gem Sinks (the Shop)
 
@@ -570,8 +584,9 @@ display formats, so the run screen, the summary and the saved run agree.
 
 ```
 distance = sum of path segments, leaving out:
-           vehicle-speed points (> 35 km/h), jumps over 100 m between fixes,
-           and segments recorded while paused
+           vehicle-speed points (> 35 km/h, or > 25 km/h held for 20 s),
+           stretches with too few steps (section 1.2), jumps over 100 m
+           between fixes, and segments recorded while paused
 time     = now − start − paused time   (read from the clock, not counted)
 pace     = time / distance, shown as min:ss per km
            only for runs of 100 m or more, and only between 2:30 and 30:00 /km
@@ -632,6 +647,14 @@ C = (XP_mission × S) + (V × CivicXP_base × B)
 | `MAX_HUMAN_SPEED_MPS` | 12.5 m/s | Outlier speed rejection |
 | `VELOCITY_CAP` | 35 km/h | Vehicle detection |
 | `GPS_HEADING_MIN_SPEED` | 2 m/s | GPS course vs magnetometer |
+
+### Running checks (`services/tracker/motionCheck.ts`)
+| Constant | Value | Purpose |
+|----------|-------|---------|
+| `MOTION_WINDOW_MS` | 30 s | How far back the checks look |
+| `MIN_STEPS_PER_M` | 0.25 | Fewer steps per metre is not running |
+| `STEP_CHECK_MIN_M` / `STEP_CHECK_MIN_MS` | 40 m / 15 s | Least data before judging steps |
+| `MAX_SUSTAINED_KMH` / `SUSTAINED_MIN_MS` | 25 km/h / 20 s | Sustained speed that is a vehicle |
 
 ### Adaptive Ghost (`AdaptiveGhostEngine.ts`)
 | Constant | Value |
