@@ -13,6 +13,8 @@ import { applyStreakMultiplier } from "@/services/streakMultiplier";
 import { fetchStreakFromHistory, getEffectiveStreak, settleStreak } from "@/services/streakService";
 import { recordRunTerritory } from "@/services/territory";
 import { uuid } from "@/services/uuid";
+import type { DecayModel } from "@/services/engines/AdaptiveGhostEngine";
+import { enqueueRunStart, flushStudyQueue, sendKeptRun } from "@/services/studyLog";
 
 /**
  * Run outbox (QA_REPORT C5 + C7).
@@ -54,8 +56,14 @@ export interface OutboxRun {
   xp: number;
   /** 500 m sectors crossed ahead of the ghost (QA H4). */
   sectorsWon: number;
+  /** The Ghost this run was run against; null with the Ghost off. */
+  ghostType: GhostType | null;
+  /** The AEDFM model in use when the run started, for the study log. */
+  model: DecayModel | null;
   path: TrackPoint[];
 }
+
+export type GhostType = "adaptive" | "personal_best" | "ani_pacer";
 
 type Row = {
   id: string;
@@ -71,6 +79,8 @@ type Row = {
   done: string;
   updated_at: number;
   sectors_won?: number | null;
+  ghost_type?: string | null;
+  model_json?: string | null;
 };
 
 const fromRow = (r: Row): OutboxRun => {
@@ -89,8 +99,23 @@ const fromRow = (r: Row): OutboxRun => {
     calories: r.calories,
     xp: r.xp,
     sectorsWon: Number(r.sectors_won) || 0,
+    ghostType:
+      r.ghost_type === "adaptive" || r.ghost_type === "personal_best" || r.ghost_type === "ani_pacer"
+        ? r.ghost_type
+        : null,
+    model: parseModel(r.model_json),
     path,
   };
+};
+
+const parseModel = (json?: string | null): DecayModel | null => {
+  if (!json) return null;
+  try {
+    const m = JSON.parse(json);
+    return Number.isFinite(m?.P_baseline) && Number.isFinite(m?.lambda) && Number.isFinite(m?.t_fatigue) ? m : null;
+  } catch {
+    return null;
+  }
 };
 
 // ---------- Recording ----------
@@ -104,7 +129,22 @@ export const startRun = (userId: string): string => {
     "INSERT INTO run_outbox (id, user_id, state, started_at, updated_at) VALUES (?, ?, 'active', ?, ?)",
     [id, userId, now, now],
   );
+  // Study log: every run started counts (route completion rate).
+  enqueueRunStart(userId, id, now);
   return id;
+};
+
+/**
+ * Records which Ghost this run is against and the AEDFM model in use, for
+ * the study log. Call once the run has started.
+ */
+export const setRunGhost = (id: string, ghostType: GhostType | null, model: DecayModel | null) => {
+  db.runSync("UPDATE run_outbox SET ghost_type = ?, model_json = ?, updated_at = ? WHERE id = ? AND state = 'active'", [
+    ghostType,
+    model ? JSON.stringify(model) : null,
+    Date.now(),
+    id,
+  ]);
 };
 
 /** Saves progress while running. Distance and time come from the live trail. */
@@ -209,7 +249,7 @@ export const pendingRunCount = (userId: string): number =>
 
 // ---------- Syncing ----------
 
-type Step = "history" | "totals" | "streak" | "xp" | "gems" | "quests" | "territory" | "summary";
+type Step = "history" | "study" | "totals" | "streak" | "xp" | "gems" | "quests" | "territory" | "summary";
 
 const markDone = (id: string, done: Set<Step>) =>
   db.runSync("UPDATE run_outbox SET done = ?, updated_at = ? WHERE id = ?", [
@@ -270,6 +310,10 @@ const syncOne = async (run: OutboxRun, done: Set<Step>) => {
   await step("history", async () => {
     for (const s of await saveHistory(run)) done.add(s);
   });
+  // Study log: the run's one-minute paces, the AEDFM's prediction and the
+  // Ghost type (no coordinates). After history, because the server checks
+  // the run is saved.
+  await step("study", () => sendKeptRun(run));
   await step("totals", () =>
     incrementStats(uid, {
       total_distance_km: Number(km.toFixed(2)),
@@ -341,6 +385,8 @@ export const syncRunOutbox = (userId: string): Promise<SyncResult> => {
   if (inFlight) return inFlight.then(() => syncRunOutbox(userId));
   inFlight = (async () => {
     let synced = 0;
+    // Run starts first, so a kept run never arrives before its start.
+    await flushStudyQueue(userId).catch((e) => console.warn("Study log:", e));
     const rows = db.getAllSync<Row>(
       "SELECT * FROM run_outbox WHERE user_id = ? AND state = 'queued' ORDER BY started_at",
       [userId],

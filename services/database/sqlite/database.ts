@@ -50,6 +50,13 @@ export const initDatabase = () => {
   try {
     db.execSync("ALTER TABLE run_outbox ADD COLUMN sectors_won INTEGER NOT NULL DEFAULT 0;");
   } catch {}
+  // Added 2026-12-09 (study log): the Ghost a run was run against, and the
+  // AEDFM model in use when it started (for the predicted pace, MAPE).
+  for (const col of ["ghost_type TEXT", "model_json TEXT"]) {
+    try {
+      db.execSync(`ALTER TABLE run_outbox ADD COLUMN ${col};`);
+    } catch {}
+  }
 };
 
 export const saveGhostRun = async (
