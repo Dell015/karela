@@ -239,7 +239,9 @@ export const getNearbyNodes = async (
 
 /**
  * Uploads a civic report photo to Supabase Storage.
- * Returns the public URL, or null on failure.
+ * Returns the photo's storage path (civic-photos/<user id>/<time>.jpg), or
+ * null on failure. The bucket is private (21_civic_privacy.sql), so there is
+ * no public URL; the path is what goes into civic_reports.photo_url.
  */
 export const uploadCivicPhoto = async (
   userId: string,
@@ -266,11 +268,7 @@ export const uploadCivicPhoto = async (
       return null;
     }
 
-    const { data } = supabase.storage
-      .from("civic-photos")
-      .getPublicUrl(filePath);
-
-    return data.publicUrl;
+    return filePath;
   } catch (e) {
     console.error("Photo upload error:", e);
     return null;
