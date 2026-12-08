@@ -757,32 +757,21 @@ Breaking a streak resets the multiplier to 1.0x immediately — creating a meani
 
 ### The Ghost System (Asynchronous Specter)
 
-The Ghost is a data-shadow of the user's personal best on a given route, used for real-time pacing comparison. It is the primary self-improvement mechanic — you are not competing against strangers; you are competing against the best version of yourself.
+The Ghost is a pacing opponent built from the user's own run history, used for real-time pacing comparison. It is the primary self-improvement mechanic — you are not competing against strangers; you are competing against the best version of yourself.
 
-**Route matching** is dynamic — not pre-mapped. A route is identified by a bounding box hash with ±50m tolerance. Two runs are considered the same route if their bounding boxes overlap by at least 70%.
+**Route independent.** The ghost is not tied to a place. It is a distance over moving time: the forecast says how far the ghost has run after *t* seconds, and the app compares that with how far the user has run (gap = ghost distance − user distance; positive means the ghost is ahead). The user plans their own path with flags, or runs freely with none, and can change the flags mid-run without resetting the ghost. The ghost marker is drawn on today's flags or today's trail. An old run's GPS route is never replayed or drawn. Formulas: `docs/COMPUTATIONS.md` section 3.4.
 
-**Ghost data model:**
-```
-ghost_routes table (SQLite)
-├── route_id         → Bounding box hash (TEXT PRIMARY KEY)
-├── best_time_seconds
-├── best_distance_m
-├── waypoints_json   → [{lat, lng, elapsed_seconds}] sampled every 5 seconds
-├── achieved_at      → ISO 8601 timestamp
-└── synced_to_cloud  → 0 or 1 (top 10 routes synced to Supabase)
-```
+**Which ghost the user gets (built):**
 
-**Fallback hierarchy (when no personal best exists):**
+1. **Adaptive Ghost** — 3 or more saved runs in the last 28 days. Uses the AEDFM forecast (Section 10).
+2. **Your best run** — 1 or 2 saved runs. The best run's distance at each second, replayed against today's moving time, wherever the user is. Also the control arm of the RQ1 study.
+3. **Ani Pacer** — no saved runs. A steady pace (1.4 m/s in the code, pending the owner's confirmation).
 
-1. **Personal Ghost** — user's own best time (always preferred)
-2. **Squad Ghost** — best time by any Squad member on this route (opt-in)
-3. **Community Ghost** — median pace of all users in the same Level band (±3 levels) on similar route lengths
-4. **Ani Pacer** — a generated "Beginner Ghost" based on the onboarding fitness assessment, targeting 10% above comfortable walking pace
+**Planned, not built:** Squad Ghost (best by any Squad member, opt-in) and Community Ghost (median pace of users within ±3 levels).
 
 **UI rendering:**
-- 🟢 Green pulsing dot = user is **ahead** of Ghost
-- 🔴 Red pulsing dot = user is **behind** Ghost
-- Live HUD: *"Ghost is 42m behind you"* or *"You are 18m behind Ghost"*
+- Ghost marker on the map; it stops while the run is paused
+- Live HUD: *"Ghost 35 m ahead"* or *"Ghost 12 m behind"* (km with one decimal above 1 km)
 - Every 500m segment = a **Sector**. Beating the Ghost in a sector awards **5 Gems**.
 
 ### The Dual Currency Economy
