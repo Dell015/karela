@@ -56,12 +56,14 @@ import { guildColor } from "@/services/guilds";
 import { getTerritories, HOLDER_REASON, LandmarkState } from "@/services/territory";
 import { styles } from "@/styles/mapStyles";
 import { clearBackgroundPoints, stopBackgroundTracking } from "@/services/backgroundRun";
+import { crossSectors } from "@/services/gemSystem";
 import {
   discardRun,
   endInterruptedRun,
   endRun,
   getRun,
   getUnsavedRun,
+  recordSectorsWon,
   saveRunProgress,
   startRun,
 } from "@/services/runOutbox";
@@ -150,10 +152,28 @@ export default function MapScreen() {
   );
   const lastPoint = path[path.length - 1];
   const inVehicle = !!lastPoint?.isVehicle && !isPaused;
+  const noSteps = !!lastPoint?.noSteps && !isPaused;
   const avgPaceS = paceFor(physicalMeters, elapsedTime);
 
   // Positive means the ghost is ahead. Use exactly the HUD's filtered distance.
   const ghostGapM = isGhostEnabled && isRacing ? ghostDistance - physicalMeters : null;
+
+  // --- SECTORS (QA H4): 5 Gems per 500 m line crossed ahead of the ghost ---
+  const sectorsCrossedRef = useRef(0);
+  const sectorsWonRef = useRef(0);
+  useEffect(() => {
+    const id = runIdRef.current;
+    if (!isRacing || !id) return;
+    const { crossed, won } = crossSectors(sectorsCrossedRef.current, physicalMeters, ghostGapM);
+    sectorsCrossedRef.current = crossed;
+    if (won <= 0) return;
+    sectorsWonRef.current += won;
+    try {
+      recordSectorsWon(id, sectorsWonRef.current);
+    } catch (e) {
+      console.warn("Sector not saved on the phone:", e);
+    }
+  }, [isRacing, physicalMeters, ghostGapM]);
   function getGhostContext(): GhostMapContext {
     return {
       plannedPath: checkpoints.length ? plannedPath : [],
@@ -179,7 +199,7 @@ export default function MapScreen() {
       const a = path[i - 1];
       const b = path[i];
       if (!a || !b) continue;
-      const color = b.isVehicle
+      const color = b.isVehicle || b.noSteps
         ? KARELA.color.danger
         : trailColors[Math.min(trailColors.length - 1, Math.floor((i * trailColors.length) / path.length))];
       const last = segs[segs.length - 1];
@@ -288,6 +308,8 @@ export default function MapScreen() {
     resetRunClock();
     startRouteAt(currentLocation);
     runIdRef.current = startRun(user.uid);
+    sectorsCrossedRef.current = 0;
+    sectorsWonRef.current = 0;
     startedAtRef.current = Date.now();
     setPath([]);
     setIsRacing(true);
@@ -995,6 +1017,7 @@ export default function MapScreen() {
           gps={gpsQuality(gpsAccuracy, !!currentLocation)}
           paused={isPaused}
           inVehicle={inVehicle}
+          noSteps={noSteps}
           ghostGapM={ghostGapM}
           resonance={resonance ? { role: resonance.currentRole, stamina: resonance.staminaScore } : undefined}
           flags={
