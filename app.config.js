@@ -15,7 +15,8 @@ export default {
 
     ios: {
       supportsTablet: true,
-      bundleIdentifier: "com.worshestershire.karela",
+      // Permanent once uploaded to TestFlight / the App Store (QA M13, 2026-12-09).
+      bundleIdentifier: "com.karela.app",
       config: {
         // Reads EXPO_PUBLIC_GOOGLE_MAPS_API_KEY from .env
         googleMapsApiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
@@ -48,7 +49,8 @@ export default {
           apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY,
         },
       },
-      package: "com.worshestershire.karela",
+      // Permanent once uploaded to Google Play (QA M13, 2026-12-09).
+      package: "com.karela.app",
       permissions: [
         "ACCESS_FINE_LOCATION",
         "ACCESS_COARSE_LOCATION",
