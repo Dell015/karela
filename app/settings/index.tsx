@@ -62,7 +62,6 @@ const DELETE_WORD = "DELETE";
 const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 const permissionAppName = isExpoGo ? "Expo Go" : "Karela";
 
-const STUDY_LABEL = { none: "Not in a study", adaptive: "Adaptive Ghost", static: "Static Ghost (control)" } as const;
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -469,27 +468,16 @@ export default function SettingsScreen() {
           />
         </SettingsGroup>
 
-        {/* RQ1 study arm. Set once by the research team; local to this phone. */}
-        <SettingsGroup
-          title="Research study"
-          footnote="Only change this if the Karela research team asks you to. The control group keeps the same Ghost for the whole study."
-        >
-          <SettingsRow
-            icon="flask-outline"
-            label="Study group"
-            value={STUDY_LABEL[local?.studyGroup ?? "none"]}
-            onPress={() =>
-              Alert.alert("Study group", "Pick the group the research team gave you.", [
-                ...(["none", "adaptive", "static"] as const).map((g) => ({
-                  text: STUDY_LABEL[g],
-                  onPress: () => updateLocalSettings({ studyGroup: g }),
-                })),
-                { text: "Cancel", style: "cancel" as const },
-              ])
-            }
-            last
-          />
-        </SettingsGroup>
+        {/* RQ1 study: the research team sets the arm on the server
+            (supabase/24_study_log.sql). It is never shown or changeable here. */}
+        {local?.inStudy && (
+          <SettingsGroup
+            title="Research study"
+            footnote="The Karela research team sets your Ghost for the study. Thank you for taking part."
+          >
+            <SettingsRow icon="flask-outline" label="You're taking part" last />
+          </SettingsGroup>
+        )}
 
         <SettingsGroup title="Account">
           <SettingsRow icon="key-outline" label="Change password" onPress={openPassword} />
