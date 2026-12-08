@@ -57,6 +57,7 @@ export const RunHUD = ({
   gps,
   paused,
   inVehicle,
+  noSteps = false,
   flags,
   resonance,
   ghostGapM,
@@ -70,6 +71,8 @@ export const RunHUD = ({
   paused: boolean;
   /** the last stretch was too fast to be on foot */
   inVehicle: boolean;
+  /** the last stretch had too few steps to be running (QA H4) */
+  noSteps?: boolean;
   /** checkpoints on the route, if any */
   flags?: { reached: number; total: number };
   /** Resonance role and stamina (0 to 1), shown in the expanded panel. */
@@ -103,11 +106,13 @@ export const RunHUD = ({
     ? { icon: "pause" as const, text: "Paused. Distance and time aren't counting.", color: KARELA.color.gold }
     : inVehicle
       ? { icon: "car-outline" as const, text: "Moving too fast for running. This stretch doesn't count.", color: KARELA.color.danger }
-      : gps === "waiting"
-        ? { icon: "locate-outline" as const, text: "Finding your location. Stay in the open for a moment.", color: KARELA.color.textSecondary }
-        : gps === "weak"
-          ? { icon: "cellular-outline" as const, text: "Weak GPS. Distance may lag until the signal improves.", color: KARELA.color.civic }
-          : null;
+      : noSteps
+        ? { icon: "footsteps-outline" as const, text: "No steps detected. This stretch doesn't count.", color: KARELA.color.danger }
+        : gps === "waiting"
+          ? { icon: "locate-outline" as const, text: "Finding your location. Stay in the open for a moment.", color: KARELA.color.textSecondary }
+          : gps === "weak"
+            ? { icon: "cellular-outline" as const, text: "Weak GPS. Distance may lag until the signal improves.", color: KARELA.color.civic }
+            : null;
 
   const ghost =
     ghostGapM === null || ghostGapM === undefined
