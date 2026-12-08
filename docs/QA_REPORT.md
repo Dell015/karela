@@ -146,7 +146,7 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 
 **H3. The 7-day onboarding never advances. (Fixed by `15_`)** First-week quests carry their day (`missions.onboarding_day`); claiming one pays that day's Gems and moves to the next day on the server. The day key is the local date now. Amounts are copied from `services/onboarding.ts` (Day 4 pays 30 Gems; the spec now says the same).
 
-**H4. Distance is easy to cheat. (Open)** Scoring ignores the step counter; anything under 35 km/h counts (bikes, tricycles, jeepneys in traffic); sector Gems are paid for every 500 m, not sectors beaten. *Fix:* cadence check, smarter vehicle detection, pay only sectors won.
+**H4. Distance is easy to cheat. (Built 2026-12-09, needs device test)** Live stretches with fewer than 0.25 steps per metre over 30 s don't count, and neither does a 25 km/h average held for 20 s (`services/tracker/motionCheck.ts`). Sector Gems are paid only for 500 m lines crossed ahead of the ghost, at most one per 500 m the server counts (`22_sector_gems.sql`). *Limits:* the step check needs the step counter (not in Expo Go on Android, not with the screen locked); a bike slower than 25 km/h still counts on phones without it. The thresholds need a phone test. Sector counts come from the phone, capped by the server.
 
 **H5. Civic photos are public. (Open)** Bucket is public with no size, type or folder limits. *Fix:* private bucket, signed URLs, own-folder uploads, size and type limits (`09_` shows the pattern). Profile photos are public by design (unguessable names), noted on the "Your data" page.
 
