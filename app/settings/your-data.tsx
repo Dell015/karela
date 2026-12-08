@@ -11,7 +11,8 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
  *   - routes: services/database/sqlite (phone only); run_history and
  *     run_summaries hold no coordinates
  *   - Gemini: services/ai/aiService.ts and app/ai_coach.tsx prompts
- *   - reports: civic_reports readable by signed-in users, civic-photos bucket public
+ *   - reports: civic_reports readable only by their sender; civic_nodes readable
+ *     without created_by; civic-photos bucket private (21_civic_privacy.sql)
  *   - squads/guilds: karela_public_member() in 11_squads.sql (name, username,
  *     photo, frame, level, streak); territory: services/territory.ts sends
  *     only (landmark, km)
@@ -36,7 +37,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
   {
     title: "Civic reports are shared on purpose",
     body: [
-      "A report is meant to be seen. Other Karela users can see its photo, its category and where it is, so neighbours can confirm it and local governments can act on it.",
+      "A report is meant to be seen. Other Karela users see the problem's category and where it is, so neighbours can confirm it and local governments can act on it. They don't see who reported it, and your photo is stored privately: other users can't open it.",
     ],
   },
   {
