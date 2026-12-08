@@ -21,6 +21,8 @@ export interface Checkpoint extends MapCoordinate {
 export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [questPath, setQuestPath] = useState<MapCoordinate[]>([]);
+  const [plannedPath, setPlannedPath] = useState<MapCoordinate[]>([]);
+  const routeStartRef = useRef<MapCoordinate | null>(null);
   const [questRewards, setQuestRewards] = useState<{ coins: number; xp: number } | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
@@ -59,6 +61,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
         }
         return cp;
       });
+      if (hasChanged) checkpointsRef.current = updated;
       return hasChanged ? updated : current;
     });
 
@@ -106,27 +109,35 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
    */
   const refreshRoute = async (userLoc: MapCoordinate | null, points: Checkpoint[]) => {
     const reqId = ++routeReqRef.current;
-
-    if (userLoc && points.length > 0) {
-      const activePoints = points.filter(p => !p.isReached);
-      if (activePoints.length === 0) {
-        if (reqId === routeReqRef.current) setQuestPath([]);
-        return;
-      }
-
-      const data = await getMultiPointRoute([userLoc, ...activePoints]);
-      // A newer request superseded this one — discard the stale response.
-      if (reqId !== routeReqRef.current) return;
-      if (data) {
-        setQuestPath(data.coordinates);
-        setQuestRewards(data.rewards);
-        setTotalDistance(data.distanceMeters);
-      }
-    } else {
+    if (!userLoc || points.length === 0) {
       setQuestPath([]);
+      setPlannedPath([]);
       setQuestRewards(null);
       setTotalDistance(0);
+      return;
     }
+    // The full plan has a stable start. The gold remaining line may be trimmed;
+    // neither trimming nor editing changes the ghost's time/distance forecast.
+    if (!routeStartRef.current) routeStartRef.current = userLoc;
+    const data = await getMultiPointRoute([routeStartRef.current, ...points]);
+    if (reqId !== routeReqRef.current || !data) return;
+    setPlannedPath(data.coordinates);
+    let nearest = 0, nearestDistance = Infinity;
+    data.coordinates.forEach((p, i) => {
+      const distance = Math.hypot(p.latitude - userLoc.latitude, p.longitude - userLoc.longitude);
+      if (distance < nearestDistance) { nearestDistance = distance; nearest = i; }
+    });
+    setQuestPath(points.some(p => !p.isReached) ? data.coordinates.slice(nearest) : []);
+    setQuestRewards(data.rewards);
+    setTotalDistance(data.distanceMeters);
+  };
+
+  const startRouteAt = (userLoc: MapCoordinate | null) => {
+    routeStartRef.current = userLoc;
+    const points = checkpointsRef.current.map(p => ({ ...p, isReached: false }));
+    checkpointsRef.current = points;
+    setCheckpoints(points);
+    void refreshRoute(userLoc, points);
   };
 
   const addCheckpoint = (coords: { latitude: number; longitude: number }, userLoc: MapCoordinate | null) => {
@@ -135,28 +146,34 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
       id: Math.random().toString(36).substring(7),
       isReached: false,
     };
-    const updated = [...checkpoints, newPoint];
+    const updated = [...checkpointsRef.current, newPoint];
+    checkpointsRef.current = updated;
     setCheckpoints(updated);
     refreshRoute(userLoc, updated);
   };
 
   const deleteCheckpoint = (index: number, userLoc: MapCoordinate | null) => {
-    const updated = checkpoints.filter((_, i) => i !== index);
+    const updated = checkpointsRef.current.filter((_, i) => i !== index);
+    checkpointsRef.current = updated;
     setCheckpoints(updated);
     refreshRoute(userLoc, updated);
   };
 
   const moveCheckpoint = async (index: number, newCoords: any, userLoc: any) => {
+    const targetId = checkpointsRef.current[index]?.id;
+    if (!targetId) return;
     // Snap to road ensures the flag isn't placed inside a building
     const snapped = await snapToRoad(newCoords.latitude, newCoords.longitude);
     // Read AFTER the await: using the `checkpoints` captured at call time would
     // revert any concurrent change, including isReached pops from
     // updateRemainingPath while the snap request was in flight.
     const current = checkpointsRef.current;
-    if (index < 0 || index >= current.length) return;
+    const currentIndex = current.findIndex(p => p.id === targetId);
+    if (currentIndex < 0) return;
 
     const updated = [...current];
-    updated[index] = { ...updated[index], ...snapped };
+    updated[currentIndex] = { ...updated[currentIndex], ...snapped };
+    checkpointsRef.current = updated;
     setCheckpoints(updated);
     refreshRoute(userLoc, updated);
   };
@@ -184,6 +201,8 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
   return {
     checkpoints,
     questPath,
+    plannedPath,
+    startRouteAt,
     questRewards,
     totalDistance,
     isDragging,

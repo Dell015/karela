@@ -10,7 +10,7 @@
  * Architecture:
  * 1. Rolling Aggregation: Computes a stable baseline pace from 4 weeks of data
  * 2. Effort Decay Model: Fits a per-user fatigue curve (λ, t_fatigue)
- * 3. Synthetic Best Run: Generates ghost waypoints from the model (not from any single run)
+ * 3. Route-free Ghost: Integrates predicted speed into distance over moving time
  * 4. Reinforcement Calibration: Adjusts the model after each new run
  *
  * Key Formula:
@@ -79,12 +79,6 @@ export interface Calibration {
 }
 
 export const NO_CALIBRATION: Calibration = { baseline: 1, lambda: 1, fatigueS: 0 };
-
-export interface GhostWaypoint {
-  latitude: number;
-  longitude: number;
-  elapsedMs: number;   // ms since ghost start
-}
 
 // ============================================================
 // CONSTANTS
@@ -361,56 +355,15 @@ export const predictPace = (model: DecayModel, t: number): number => {
   return model.P_baseline * decay;
 };
 
-/**
- * Generates a Synthetic Best Run — ghost waypoints from the decay model.
- * The ghost runs at the predicted pace, slightly ahead of the user's failure point.
- *
- * Uses a reference route (latest run path) for the spatial trajectory,
- * but re-times the waypoints according to the decay model.
- */
-export const generateSyntheticGhost = (
-  model: DecayModel,
-  referenceWaypoints: RunWaypoint[],
-  totalDurationS: number
-): GhostWaypoint[] => {
-  if (referenceWaypoints.length < 2 || model.P_baseline <= 0) return [];
-
-  // Compute cumulative distance along the reference route
-  const cumDist: number[] = [0];
-  for (let i = 1; i < referenceWaypoints.length; i++) {
-    cumDist.push(cumDist[i - 1] + haversine(referenceWaypoints[i - 1], referenceWaypoints[i]));
-  }
-  const totalRefDist = cumDist[cumDist.length - 1];
-  if (totalRefDist <= 0) return [];
-
-  // Generate ghost waypoints every 5 seconds
-  const ghostPoints: GhostWaypoint[] = [];
-  let ghostDist = 0;
-
-  for (let t = 0; t <= totalDurationS; t += 5) {
-    // Ghost pace: slightly ahead of the user's predicted pace
-    const pace = predictPace(model, t) * (1 + GHOST_AHEAD_FACTOR);
-
-    // Clamp to reference route length
-    const clampedDist = Math.min(ghostDist, totalRefDist);
-
-    // Interpolate position along reference route
-    const pos = interpolateAlongRoute(referenceWaypoints, cumDist, clampedDist);
-
-    ghostPoints.push({
-      latitude: pos.latitude,
-      longitude: pos.longitude,
-      elapsedMs: t * 1000,
-    });
-
-    if (clampedDist >= totalRefDist) break; // Ghost finished the route
-
-    // Advance AFTER stamping this waypoint. Accumulating first would place the
-    // t=0 point one full 5s interval down the route, offsetting every waypoint.
-    ghostDist += pace * 5; // distance covered in the next 5-sec interval
-  }
-
-  return ghostPoints;
+/** Closed-form metres: t is seconds; the unchanged model stores lambda per minute. */
+export const ghostDistanceAt = (tSeconds: number, model: DecayModel): number => {
+  if (!Number.isFinite(tSeconds) || !Number.isFinite(model.P_baseline) || !Number.isFinite(model.lambda) || !Number.isFinite(model.t_fatigue)) return 0;
+  const t = Math.max(0, tSeconds);
+  const speed = Math.max(0, model.P_baseline) * (1 + GHOST_AHEAD_FACTOR);
+  const fatigue = Math.max(0, model.t_fatigue);
+  const rate = Math.max(0, model.lambda) / 60;
+  if (t <= fatigue || rate < 1e-12) return speed * t;
+  return speed * (fatigue - Math.expm1(-rate * (t - fatigue)) / rate);
 };
 
 // ============================================================
@@ -523,34 +476,4 @@ const haversine = (
       Math.sin(dLon / 2);
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
-};
-
-/**
- * Interpolates a lat/lng position along a route at a given cumulative distance.
- */
-const interpolateAlongRoute = (
-  waypoints: RunWaypoint[],
-  cumDist: number[],
-  targetDist: number
-): { latitude: number; longitude: number } => {
-  // Find the segment containing targetDist
-  for (let i = 1; i < cumDist.length; i++) {
-    if (cumDist[i] >= targetDist) {
-      const segLen = cumDist[i] - cumDist[i - 1];
-      if (segLen <= 0) return waypoints[i - 1];
-
-      const ratio = (targetDist - cumDist[i - 1]) / segLen;
-      return {
-        latitude:
-          waypoints[i - 1].latitude +
-          (waypoints[i].latitude - waypoints[i - 1].latitude) * ratio,
-        longitude:
-          waypoints[i - 1].longitude +
-          (waypoints[i].longitude - waypoints[i - 1].longitude) * ratio,
-      };
-    }
-  }
-
-  // Past the end — return last point
-  return waypoints[waypoints.length - 1];
 };

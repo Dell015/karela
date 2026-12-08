@@ -6,7 +6,7 @@ import {
   stopBackgroundTracking,
   takeBackgroundPoints,
 } from "@/services/backgroundRun";
-import { GhostEngine } from "@/services/tracker/GhostEngine";
+import { startGhostClock, type Coordinate, type GhostMapContext, type GhostTarget } from "@/services/tracker/GhostEngine";
 import { GpsKalmanFilter } from "@/services/tracker/GpsKalmanFilter";
 import * as Location from "expo-location";
 import { Magnetometer } from "expo-sensors";
@@ -35,13 +35,14 @@ const getDistance = (
  * @param getElapsedMs race time without pauses (from the Run screen's clock),
  *   so the ghost waits while you're paused instead of running on.
  */
-export const useLocationEngine = (savedGhostData: any[], getElapsedMs?: () => number) => {
-  const { isPhysicallyMoving, stepCount } = useMotionShield();
+export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () => number, getGhostContext?: () => GhostMapContext) => {
+  const { isPhysicallyMoving } = useMotionShield();
 
   const [path, setPath] = useState<
     { latitude: number; longitude: number; isVehicle: boolean; timestamp: number }[]
   >([]);
-  const [ghostPosition, setGhostPosition] = useState<any>(null);
+  const [ghostPosition, setGhostPosition] = useState<Coordinate | null>(null);
+  const [ghostDistance, setGhostDistance] = useState(0);
   const [isRacing, setIsRacing] = useState(false);
   const [currentLocation, setCurrentLocation] = useState<any>(null);
   const [currentSpeed, setCurrentSpeed] = useState(0);
@@ -51,8 +52,10 @@ export const useLocationEngine = (savedGhostData: any[], getElapsedMs?: () => nu
 
   const raceStartTimeRef = useRef<number | null>(null);
   const elapsedRef = useRef(getElapsedMs);
+  const ghostContextRef = useRef(getGhostContext);
   useEffect(() => {
     elapsedRef.current = getElapsedMs;
+    ghostContextRef.current = getGhostContext;
   });
   const lastHeadingRef = useRef(0);
   const isRacingRef = useRef(isRacing);
@@ -168,26 +171,20 @@ export const useLocationEngine = (savedGhostData: any[], getElapsedMs?: () => nu
     } else {
       raceStartTimeRef.current = null;
       setGhostPosition(null);
+      setGhostDistance(0);
     }
   }, [isRacing]);
 
-  // --- GHOST ENGINE (FIXED SYNC) ---
+  // A single 1 Hz clock drives every ghost tier. Route edits never restart it.
   useEffect(() => {
-    let ghostTimer: any;
-
-    if (isRacing && savedGhostData && savedGhostData.length > 0) {
-      ghostTimer = setInterval(() => {
-        if (!raceStartTimeRef.current) return;
-        const userElapsedMs = elapsedRef.current ? elapsedRef.current() : Date.now() - raceStartTimeRef.current;
-        const pos = GhostEngine.getGhostPosition(savedGhostData, userElapsedMs);
-        if (pos) {
-          setGhostPosition({ latitude: pos.latitude, longitude: pos.longitude });
-        }
-      }, 250); // 4 updates a second: smooth enough, and each one re-renders the map
-    }
-
-    return () => clearInterval(ghostTimer);
-  }, [isRacing, savedGhostData]);
+    if (!isRacing || !ghost) return;
+    return startGhostClock(
+      ghost,
+      () => (elapsedRef.current ? elapsedRef.current() : Date.now() - (raceStartTimeRef.current ?? Date.now())) / 1000,
+      () => ghostContextRef.current?.(),
+      frame => { setGhostDistance(frame.distance); setGhostPosition(frame.position); },
+    );
+  }, [isRacing, ghost]);
 
   // --- LOCATION TRACKING ---
   useEffect(() => {
@@ -309,6 +306,7 @@ export const useLocationEngine = (savedGhostData: any[], getElapsedMs?: () => nu
     path,
     totalDistance,
     ghostPosition,
+    ghostDistance,
     isRacing,
     setIsRacing,
     currentLocation,

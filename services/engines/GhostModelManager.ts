@@ -5,7 +5,7 @@
  * - Loads historical runs from SQLite
  * - Builds/rebuilds the decay model
  * - Persists the model locally (SQLite)
- * - Provides the synthetic ghost for a given route
+ * - Provides a distance-over-time opponent, independent of route
  * - Calibrates after each new run
  *
  * Fallback hierarchy (per README spec):
@@ -19,11 +19,9 @@ import {
     buildDecayModel,
     calibrateModel,
     DecayModel,
-    generateSyntheticGhost,
-    GhostWaypoint,
     HistoricalRun,
-    RunWaypoint,
 } from "./AdaptiveGhostEngine";
+import { ANI_PACER_SPEED_MPS, buildDistanceProfile, type GhostTarget } from "../tracker/GhostEngine";
 
 // ============================================================
 // SQLite Schema for Model Persistence
@@ -148,113 +146,38 @@ export type GhostType = "adaptive" | "personal_best" | "ani_pacer";
  */
 export type StudyGroup = "none" | "adaptive" | "static";
 
-export interface GhostResult {
-  type: GhostType;
-  waypoints: GhostWaypoint[] | RunWaypoint[];
-  model: DecayModel | null;
-  metadata: {
-    baselinePace: number;   // m/s
-    predictedFatigue: number; // seconds
-    confidence: number;
-  };
-}
+export type GhostResult = GhostTarget & {
+  metadata: { baselinePace: number; predictedFatigue: number; confidence: number };
+};
 
-/**
- * Gets the best available ghost for the user's next run.
- * Implements the fallback hierarchy.
- *
- * @param estimatedDurationS — how long the user expects to run (for ghost generation)
- */
-export const getGhost = (
-  estimatedDurationS: number = 1800,
-  options: { studyGroup?: StudyGroup } = {},
-): GhostResult => {
+/** Choose the RQ1 opponent once; changing flags never changes its distance schedule. */
+export const getGhost = (options: { studyGroup?: StudyGroup } = {}): GhostResult => {
   const runs = getRecentRuns();
-  // Study control group: the static personal-best Ghost for the whole study,
-  // never the adaptive one (RQ1 compares the two).
-  const staticOnly = options.studyGroup === "static";
-
-  // Fallback 3: Ani Pacer (no runs at all)
-  if (runs.length === 0) {
-    return {
-      type: "ani_pacer",
-      waypoints: [],
-      model: null,
-      metadata: { baselinePace: 1.4, predictedFatigue: 600, confidence: 0 },
-    };
-  }
-
-  // Fallback 2: Personal Best (1-2 runs — not enough for adaptive model)
-  if (runs.length < 3 || staticOnly) {
-    const bestRun = runs.reduce((best, r) =>
-      r.distance > best.distance ? r : best
-    );
-    let waypoints: RunWaypoint[] = [];
-    try {
-      waypoints = JSON.parse(bestRun.path_data);
-    } catch {}
-
+  if (!runs.length) return {
+    type: "ani_pacer",
+    speedMps: ANI_PACER_SPEED_MPS,
+    metadata: { baselinePace: ANI_PACER_SPEED_MPS, predictedFatigue: 600, confidence: 0 },
+  };
+  if (runs.length < 3 || options.studyGroup === "static") {
+    // Preserve the existing best-run selection criterion: greatest saved distance.
+    const bestRun = runs.reduce((best, run) => run.distance > best.distance ? run : best);
     return {
       type: "personal_best",
-      waypoints,
-      model: null,
-      metadata: {
-        baselinePace: bestRun.duration > 0 ? bestRun.distance / bestRun.duration : 1.4,
-        predictedFatigue: 600,
-        confidence: 0.1,
-      },
+      samples: buildDistanceProfile(bestRun),
+      metadata: { baselinePace: bestRun.duration > 0 ? bestRun.distance / bestRun.duration : ANI_PACER_SPEED_MPS, predictedFatigue: 600, confidence: 0.1 },
     };
   }
-
-  // Primary: Adaptive Ghost (≥3 runs)
   let model = loadModel();
-
-  // Rebuild if stale (>24h old) or if we have more runs than the model was built from
   const isStale = !model || Date.now() - model.lastUpdated > 24 * 60 * 60 * 1000;
   const hasNewRuns = model && runs.length > model.runCount;
-
   if (!model || isStale || hasNewRuns) {
-    // Refit from the 28-day window, keeping what calibration learned.
     model = buildDecayModel(runs, model?.calibration);
     saveModel(model);
   }
-
-  // Use the latest run as the spatial reference for the ghost path
-  const latestRun = runs[0];
-  let referenceWaypoints: RunWaypoint[] = [];
-  try {
-    referenceWaypoints = JSON.parse(latestRun.path_data);
-  } catch {}
-
-  if (referenceWaypoints.length < 2) {
-    // Can't generate spatial ghost without reference — fallback to PB
-    return {
-      type: "personal_best",
-      waypoints: referenceWaypoints,
-      model,
-      metadata: {
-        baselinePace: model.P_baseline,
-        predictedFatigue: model.t_fatigue,
-        confidence: model.confidence,
-      },
-    };
-  }
-
-  const syntheticGhost = generateSyntheticGhost(
-    model,
-    referenceWaypoints,
-    estimatedDurationS
-  );
-
   return {
     type: "adaptive",
-    waypoints: syntheticGhost,
     model,
-    metadata: {
-      baselinePace: model.P_baseline,
-      predictedFatigue: model.t_fatigue,
-      confidence: model.confidence,
-    },
+    metadata: { baselinePace: model.P_baseline, predictedFatigue: model.t_fatigue, confidence: model.confidence },
   };
 };
 

@@ -16,7 +16,8 @@ import MapView, { Circle, Marker, Polyline, Region } from "react-native-maps";
 import { CivicHUD } from "@/components/CivicHUD";
 import { GPS_COLOR, GPS_LABEL, gpsQuality, RunHUD } from "@/components/run/RunHUD";
 import { UserMarker } from "@/components/run/UserMarker";
-import { GhostEngine, metersBetween } from "@/services/tracker/GhostEngine";
+import { GhostMarker } from "@/components/run/GhostMarker";
+import { metersBetween, type GhostMapContext } from "@/services/tracker/GhostEngine";
 import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Glass } from "@/components/ui/Glass";
@@ -28,7 +29,6 @@ import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
 import { useRouteBuilder } from "@/hooks/useRouteBuilder";
 import { ROUTE_ATTRIBUTION } from "@/services/tracker/routingService";
-import { getLatestGhostRun } from "@/services/database/sqlite/database";
 import {
   CivicCategory,
   CivicNode,
@@ -39,13 +39,13 @@ import {
   submitCivicReport,
   uploadCivicPhoto
 } from "@/services/engines/CivicEngine";
-import { getGhost } from "@/services/engines/GhostModelManager";
+import { getGhost, type GhostResult } from "@/services/engines/GhostModelManager";
 import {
   getResonanceState,
   ResonanceState,
   RunContext,
 } from "@/services/engines/ResonanceSystem";
-import { useLocalSettings } from "@/services/localSettings";
+import { getLocalSettings, useLocalSettings } from "@/services/localSettings";
 import { PermissionManager } from "@/services/PermissionsManager";
 import { isAndroidExpoGo } from "@/services/motionPermissions";
 import { fetchRunWeather, isUnsafeToRun, type RunWeather } from "@/services/weatherSafety";
@@ -103,10 +103,8 @@ export default function MapScreen() {
 
   // --- GHOST STATE ---
   const [isGhostEnabled, setIsGhostEnabled] = useState(false);
-  const [activeGhostData, setActiveGhostData] = useState<any[]>([]);
-  // Off when the ghost's route starts far from here: then it races by
-  // distance only and isn't drawn on a map it never ran on.
-  const [ghostOnMap, setGhostOnMap] = useState(true);
+  const [activeGhost, setActiveGhost] = useState<GhostResult | null>(null);
+  const [availableGhost, setAvailableGhost] = useState<GhostResult | null>(null);
   // When the runner last dragged the map during a run (shows "Recenter").
   const [movedMapAt, setMovedMapAt] = useState<number | null>(null);
 
@@ -119,6 +117,7 @@ export default function MapScreen() {
   const {
     path,
     ghostPosition,
+    ghostDistance,
     isRacing,
     currentLocation,
     currentSpeed,
@@ -126,11 +125,13 @@ export default function MapScreen() {
     gpsAccuracy,
     setIsRacing,
     setPath,
-  } = useLocationEngine(activeGhostData, currentElapsedMs);
+  } = useLocationEngine(activeGhost, currentElapsedMs, getGhostContext);
 
   const {
     checkpoints,
     questPath,
+    plannedPath,
+    startRouteAt,
     addCheckpoint,
     deleteCheckpoint,
     moveCheckpoint,
@@ -151,13 +152,18 @@ export default function MapScreen() {
   const inVehicle = !!lastPoint?.isVehicle && !isPaused;
   const avgPaceS = paceFor(physicalMeters, elapsedTime);
 
-  // Ghost: the lines to draw (no rides, no straight jumps), and the gap.
-  // Positive gap: you're ahead of your ghost.
-  const ghostRoute = useMemo(() => GhostEngine.splitRoute(activeGhostData), [activeGhostData]);
-  const ghostGapM =
-    isGhostEnabled && isRacing && activeGhostData.length > 1
-      ? physicalMeters - GhostEngine.getGhostDistance(activeGhostData, elapsedTime * 1000)
-      : null;
+  // Positive means the ghost is ahead. Use exactly the HUD's filtered distance.
+  const ghostGapM = isGhostEnabled && isRacing ? ghostDistance - physicalMeters : null;
+  function getGhostContext(): GhostMapContext {
+    return {
+      plannedPath: checkpoints.length ? plannedPath : [],
+      userLocation: currentLocation,
+      userTrail: path,
+      userDistance: physicalMeters,
+      skipSegment: i => pauseRanges.some(r => i > r.from && (r.to === null || i <= r.to)),
+      paused: isPaused,
+    };
+  }
 
   // --- SHOP AND GUILD: trail colour, map theme, landmark zones ---
   const buffs = useBuffs();
@@ -256,6 +262,7 @@ export default function MapScreen() {
   const [counting, setCounting] = useState(false);
   const handleStartRace = async () => {
     if (!user) return;
+    if (isGhostEnabled) setActiveGhost(availableGhost ?? getGhost({ studyGroup: localSettings?.studyGroup }));
     const locationAllowed = await PermissionManager.requestLocation();
     if (!locationAllowed) return;
     // Background location: asked once, here, with an explanation (QA M-2).
@@ -279,6 +286,7 @@ export default function MapScreen() {
     setCounting(false);
     if (!user) return;
     resetRunClock();
+    startRouteAt(currentLocation);
     runIdRef.current = startRun(user.uid);
     startedAtRef.current = Date.now();
     setPath([]);
@@ -346,73 +354,28 @@ export default function MapScreen() {
     finishRun();
   };
 
-  // --- GHOST ---
-  // A ghost only appears on the map when its route starts near you (it ran
-  // here). Elsewhere you still race it by distance, shown in the panel.
-  const GHOST_NEAR_M = 300;
-  const armGhost = (data: any[]) => {
-    const away = currentLocation ? GhostEngine.startDistance(data, currentLocation) : 0;
-    const near = away <= GHOST_NEAR_M;
-    setGhostOnMap(near);
-    setActiveGhostData(data);
-    setIsGhostEnabled(true);
-    if (!near) {
-      Alert.alert(
-        "Your ghost ran somewhere else",
-        `Its route starts ${kmText(away)} km from here, so it won't show on the map. You'll still race it by distance: the panel shows how far ahead or behind you are.`,
-      );
-    }
-  };
-
+  // Read the study arm on focus, including after returning from Settings.
+  useFocusEffect(useCallback(() => {
+    if (isRacing) return;
+    let active = true;
+    void getLocalSettings().then(settings => {
+      if (active) setAvailableGhost(getGhost({ studyGroup: settings.studyGroup }));
+    }).catch(error => console.warn("Ghost preview unavailable:", error));
+    return () => { active = false; };
+  }, [isRacing]));
+  const ghostLabel = { adaptive: "Adaptive ghost", personal_best: "Your best run", ani_pacer: "Ani Pacer" }[
+    (isRacing ? activeGhost?.type : availableGhost?.type) ?? "ani_pacer"
+  ];
   const toggleGhost = () => {
-    if (!isGhostEnabled) {
-      // Try adaptive ghost system first (falls back to PB → Ani Pacer)
-      // Estimate a 30 min run. The study's control group always gets the static Ghost.
-      const ghostResult = getGhost(1800, { studyGroup: localSettings?.studyGroup });
-
-      if (ghostResult.type === "ani_pacer" || ghostResult.waypoints.length === 0) {
-        // No runs saved yet — try raw SQLite fallback for legacy compatibility
-        const savedRow: any = getLatestGhostRun();
-
-        if (savedRow && savedRow.path_data) {
-          try {
-            const rawPath = JSON.parse(savedRow.path_data);
-            const parsedPath = rawPath.map((p: any) => ({
-              latitude: Number(p.latitude),
-              longitude: Number(p.longitude),
-              timestamp: Number(p.timestamp),
-            }));
-            armGhost(parsedPath);
-          } catch (e) {
-            console.error("Ghost parse error", e);
-            Alert.alert("Couldn't load your ghost", "Try again, or race without a ghost.");
-          }
-        } else {
-          Alert.alert(
-            "No ghost yet",
-            "Finish and save a run first. Then you can race against it.",
-          );
-        }
-      } else {
-        // Use adaptive or PB ghost waypoints
-        const ghostData = ghostResult.waypoints.map((wp: any) => ({
-          latitude: wp.latitude,
-          longitude: wp.longitude,
-          timestamp: wp.elapsedMs ?? wp.timestamp ?? 0,
-        }));
-        armGhost(ghostData);
-
-        if (ghostResult.type === "adaptive") {
-          console.log(
-            `[Ghost] Adaptive mode: baseline=${ghostResult.metadata.baselinePace.toFixed(2)}m/s, ` +
-            `fatigue@${ghostResult.metadata.predictedFatigue.toFixed(0)}s, ` +
-            `confidence=${(ghostResult.metadata.confidence * 100).toFixed(0)}%`
-          );
-        }
-      }
-    } else {
-      setIsGhostEnabled(false);
-      setActiveGhostData([]);
+    if (isGhostEnabled) { setIsGhostEnabled(false); setActiveGhost(null); return; }
+    try {
+      const target = availableGhost ?? getGhost({ studyGroup: localSettings?.studyGroup });
+      setAvailableGhost(target);
+      setActiveGhost(target);
+      setIsGhostEnabled(true);
+    } catch (error) {
+      console.warn("Ghost selection failed:", error);
+      Alert.alert("Couldn't load your ghost", "Try again, or run without a ghost.");
     }
   };
 
@@ -608,7 +571,7 @@ export default function MapScreen() {
         currentSpeedMps: (v.currentSpeed || 0) / 3.6, // km/h → m/s
         averageSpeedMps: avgSpeed,
         totalDistanceM: v.physicalMeters,
-        isGhostAhead: v.ghostGapM !== null && v.ghostGapM < 0,
+        isGhostAhead: v.ghostGapM !== null && v.ghostGapM > 0,
       };
       setResonance(getResonanceState(runContext, null, v.nodeCount));
     };
@@ -746,7 +709,7 @@ export default function MapScreen() {
   // --- CAMERA AUTO-FOLLOW ---
   // --- CAMERA AUTO-FOLLOW (FIXED) ---
   useEffect(() => {
-    if (isRacing && currentLocation && mapRef.current) {
+    if (isRacing && !placing && currentLocation && mapRef.current) {
       if (isProcessing.current) return;
 
       // --- NEW LOGIC: Check the delay ---
@@ -778,7 +741,7 @@ export default function MapScreen() {
         isProcessing.current = false;
       }, 1000);
     }
-  }, [currentLocation, compassHeading, isRacing]);
+  }, [currentLocation, compassHeading, isRacing, placing]);
 
   // Initial Zoom
   useEffect(() => {
@@ -865,49 +828,8 @@ export default function MapScreen() {
           );
         })}
 
-        {/* --- GHOST ENGINE LAYER --- */}
-        {/* GHOST LINE (The static path of the saved run) */}
-        {isGhostEnabled && ghostOnMap && ghostRoute.map((seg, i) => (
-          <Polyline
-            key={`ghost-${i}`}
-            coordinates={seg}
-            strokeColor="rgba(0,245,212,0.55)"
-            strokeColors={androidStrokeColors(seg.length, "rgba(0,245,212,0.55)")}
-            strokeWidth={4}
-            lineCap="round"
-            lineJoin="round"
-            miterLimit={10}
-            zIndex={500}
-            lineDashPattern={[5, 10]}
-            geodesic={true}
-          />
-        ))}
-
-        {/* GHOST MARKER (The actual moving ghost) */}
-        {isGhostEnabled && ghostOnMap && ghostPosition && (
-          <Marker
-            coordinate={ghostPosition}
-            anchor={{ x: 0.5, y: 0.5 }}
-            flat
-            zIndex={600} // Keep it high so it stays above your own trail
-          >
-            <View
-              style={{
-                width: 24,
-                height: 24,
-                borderRadius: 12,
-                backgroundColor: KARELA.color.aqua,
-                borderWidth: 3,
-                borderColor: KARELA.color.textPrimary,
-                elevation: 5, // Fix for Android clipping
-                shadowColor: "#000",
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.5,
-                shadowRadius: 3,
-              }}
-            />
-          </Marker>
-        )}
+        {/* The ghost is projected only onto today's plan or today's trail. */}
+        {isGhostEnabled && ghostPosition && <GhostMarker coordinate={ghostPosition} />}
 
         {/* QUEST ROUTE (Gold Line) - FIXED TO PREVENT BLUE */}
         {/* Needs a GPS fix: the line starts at the user. */}
@@ -957,7 +879,7 @@ export default function MapScreen() {
           return (
             <Marker
               key={point.id}
-              draggable={Platform.OS === "android" && !isRacing}
+              draggable={Platform.OS === "android"}
               coordinate={{ latitude: point.latitude, longitude: point.longitude }}
               // Bottom of the pin = the spot (matches the placement indicator).
               anchor={{ x: 0.5, y: 1 }}
@@ -966,7 +888,6 @@ export default function MapScreen() {
                 moveCheckpoint(index, e.nativeEvent.coordinate, currentLocation);
               }}
               onPress={() => {
-                if (isRacing) return;
                 Alert.alert(`Checkpoint ${index + 1}`, "Move it to a new spot or delete it.", [
                   { text: "Cancel", style: "cancel" },
                   {
@@ -1084,9 +1005,10 @@ export default function MapScreen() {
         />
       )}
 
-      {/* TOOLS (Only visible when NOT racing, and not while placing a flag) */}
-      {!isRacing && !placing && (
+      {/* Route editing remains available during a run. */}
+      {!placing && (
         <>
+          {!isRacing && (<>
           <IconButton
             icon="chevron-down"
             label="Close"
@@ -1103,14 +1025,15 @@ export default function MapScreen() {
 
           <IconButton
             icon="flash"
-            label={isGhostEnabled ? "Hide your ghost" : "Race your ghost"}
+            label={isGhostEnabled ? `Hide ${ghostLabel}` : `Race ${ghostLabel}`}
             iconColor={isGhostEnabled ? KARELA.color.aqua : undefined}
             onPress={toggleGhost}
             style={[styles.rightButtonBase, styles.ghostButton]}
             accessibilityState={{ selected: isGhostEnabled }}
           />
 
-          <View style={[styles.rightButtonBase, styles.flagSpawner]}>
+          </>)}
+          <View style={[styles.rightButtonBase, styles.flagSpawner, isRacing && { top: undefined, bottom: KARELA.space.xxxl + KARELA.tap * 4 }]}>
             <IconButton icon="flag-outline" label="Add a checkpoint" onPress={handleSpawnFlag} />
             {checkpoints.length > 0 && (
               <View style={styles.flagCountBadge} pointerEvents="none">
@@ -1195,12 +1118,15 @@ export default function MapScreen() {
                 <Ionicons name="navigate" size={14} color={GPS_COLOR[gpsQuality(gpsAccuracy, !!currentLocation)]} />
                 <Text style={styles.readyText}>{GPS_LABEL[gpsQuality(gpsAccuracy, !!currentLocation)]}</Text>
               </View>
-              {isGhostEnabled ? (
-                <View style={styles.readyRow}>
-                  <Ionicons name="flash" size={14} color={KARELA.color.aqua} />
-                  <Text style={styles.readyText}>Racing your ghost</Text>
-                </View>
-              ) : null}
+              <Button
+                label={availableGhost ? ghostLabel + (isGhostEnabled ? ": on" : ": off") : "Loading ghost"}
+                variant="secondary" size="sm" block icon="flash"
+                disabled={!availableGhost}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: isGhostEnabled }}
+                onPress={toggleGhost}
+                style={{ marginTop: KARELA.space.md }}
+              />
               {isAndroidExpoGo() && (
                 <Text style={{ ...KARELA.text.callout, color: KARELA.color.textSecondary, marginTop: KARELA.space.sm }}>
                   Expo Go: GPS tracking only. Keep Karela on screen; step tracking is unavailable.

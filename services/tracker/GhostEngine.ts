@@ -1,106 +1,158 @@
-type Pt = { latitude: number; longitude: number; timestamp?: number; isVehicle?: boolean };
+import { ghostDistanceAt, type DecayModel, type HistoricalRun } from '../engines/AdaptiveGhostEngine';
+import { pathDistance, type TrackPoint } from '../runMath';
 
-/** Gaps longer than this between two saved points are not running: a GPS
- * spike, a stretch cut out by a Privacy Zone, or the phone losing signal. */
-export const GHOST_JUMP_M = 60;
+export type Coordinate = { latitude: number; longitude: number };
+export type DistanceSample = { seconds: number; meters: number };
+export type GhostTarget =
+  | { type: 'adaptive'; model: DecayModel }
+  | { type: 'personal_best'; samples: DistanceSample[] }
+  | { type: 'ani_pacer'; speedMps: number };
 
-export const metersBetween = (a: Pt, b: Pt) => {
-  const R = 6371000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(b.latitude - a.latitude);
-  const dLon = toRad(b.longitude - a.longitude);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.latitude)) * Math.cos(toRad(b.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+// Reuses the old 1.4 m/s Ani metadata. The owner still needs to confirm this game pace.
+export const ANI_PACER_SPEED_MPS = 1.4;
+// Buffer for GPS drift around a flag path; verify this tolerance on a phone.
+export const GHOST_PATH_TOLERANCE_M = 35;
+
+export const metersBetween = (a: Coordinate, b: Coordinate) => {
+  const rad = Math.PI / 180;
+  const h = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
+    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
+  return 12742000 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
+};
+const validPoint = (p: Coordinate) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
+  && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180;
+const interpolate = (a: Coordinate, b: Coordinate, ratio: number): Coordinate => ({
+  latitude: a.latitude + (b.latitude - a.latitude) * ratio,
+  longitude: a.longitude + (b.longitude - a.longitude) * ratio,
+});
+
+/** Convert saved performance to time/distance only. No old coordinates leave this function. */
+export const buildDistanceProfile = (run: HistoricalRun): DistanceSample[] => {
+  const duration = Number(run.duration), distance = Number(run.distance);
+  if (!(duration > 0) || !(distance > 0) || !Number.isFinite(duration + distance)) return [{ seconds: 0, meters: 0 }];
+  let points: TrackPoint[] = [];
+  try {
+    const parsed: unknown = JSON.parse(run.path_data);
+    if (Array.isArray(parsed)) points = parsed.filter(p => validPoint(p) && Number.isFinite(p.timestamp));
+  } catch {}
+  const wallSeconds = points.length > 1 ? (Number(points[points.length - 1].timestamp) - Number(points[0].timestamp)) / 1000 : 0;
+  const total = pathDistance(points);
+  // Legacy rows may have only totals, or lose their spatial detail to privacy zones.
+  if (!(wallSeconds > 0) || !(total > 0)) return [{ seconds: 0, meters: 0 }, { seconds: duration, meters: distance }];
+  const samples: DistanceSample[] = [{ seconds: 0, meters: 0 }];
+  let cumulative = 0;
+  for (let i = 1; i < points.length; i++) {
+    const seconds = ((Number(points[i].timestamp) - Number(points[0].timestamp)) / 1000 / wallSeconds) * duration;
+    if (seconds <= samples[samples.length - 1].seconds) continue;
+    cumulative += pathDistance([points[i - 1], points[i]]);
+    samples.push({ seconds, meters: Math.min(distance, cumulative / total * distance) });
+  }
+  samples[samples.length - 1] = { seconds: duration, meters: distance };
+  return samples;
 };
 
-/** A step of the ghost's route that was really run on foot. */
-const isRunStep = (a: Pt, b: Pt) => !b.isVehicle && metersBetween(a, b) <= GHOST_JUMP_M;
+/** Evaluate saved cumulative performance at any moving second without replaying its geography. */
+export const ghostTargetDistanceAt = (tSeconds: number, target: GhostTarget): number => {
+  const t = Number.isFinite(tSeconds) ? Math.max(0, tSeconds) : 0;
+  if (target.type === 'adaptive') return ghostDistanceAt(t, target.model);
+  if (target.type === 'ani_pacer') return t * Math.max(0, target.speedMps);
+  const samples = target.samples;
+  if (!samples.length || t <= 0) return 0;
+  if (t >= samples[samples.length - 1].seconds) return samples[samples.length - 1].meters;
+  let lo = 0, hi = samples.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >>> 1;
+    if (samples[mid].seconds <= t) lo = mid;
+    else hi = mid;
+  }
+  const a = samples[lo], b = samples[hi];
+  return a.meters + (b.meters - a.meters) * (t - a.seconds) / (b.seconds - a.seconds);
+};
 
-export const GhostEngine = {
-  /**
-   * @param data The array of saved ghost points (must have timestamps)
-   * @param userElapsedMs How many ms have passed since the CURRENT user started
-   */
-  getGhostPosition: (data: any[], userElapsedMs: number) => {
-    if (!data || data.length === 0) return null;
+/** Visual placement on the CURRENT flag path, clamped at its final flag. */
+export const positionAlongPath = (points: readonly Coordinate[], distanceM: number): Coordinate | null => {
+  if (!points.length) return null;
+  let remaining = Math.max(0, distanceM);
+  for (let i = 1; i < points.length; i++) {
+    const length = metersBetween(points[i - 1], points[i]);
+    if (length > 0 && remaining <= length) return interpolate(points[i - 1], points[i], remaining / length);
+    remaining -= length;
+  }
+  return points[points.length - 1];
+};
 
-    // 1. Define the Ghost's start time from its own data
-    const ghostStartTime = Number(data[0].timestamp);
-    
-    // 2. The target time we are looking for in the ghost's timeline
-    const targetInGhostTimeline = ghostStartTime + userElapsedMs;
+/** Nearest segment in a local metre projection. */
+export const distanceToPath = (point: Coordinate, points: readonly Coordinate[]): number => {
+  let nearest = Infinity;
+  const xScale = 111195 * Math.cos(point.latitude * Math.PI / 180);
+  for (let i = 1; i < points.length; i++) {
+    const ax = (points[i - 1].longitude - point.longitude) * xScale;
+    const ay = (points[i - 1].latitude - point.latitude) * 111195;
+    const bx = (points[i].longitude - point.longitude) * xScale;
+    const by = (points[i].latitude - point.latitude) * 111195;
+    const dx = bx - ax, dy = by - ay;
+    const length2 = dx * dx + dy * dy;
+    const t = length2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length2)) : 0;
+    nearest = Math.min(nearest, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  return nearest;
+};
 
-    // 3. Find where the ghost should be at this relative time
-    const nextPointIndex = data.findIndex((p) => Number(p.timestamp) > targetInGhostTimeline);
+/** Walk backward only through HUD-counted segments, never across rides or pauses. */
+export const positionBehindUser = (trail: readonly TrackPoint[], behindM: number, skip?: (index: number) => boolean): Coordinate | null => {
+  let remaining = Math.max(0, behindM);
+  let earliest: Coordinate | null = null;
+  for (let i = trail.length - 1; i > 0; i--) {
+    if (skip?.(i)) continue;
+    const length = pathDistance([trail[i - 1], trail[i]]);
+    if (!(length > 0)) continue;
+    earliest = trail[i - 1];
+    if (remaining <= length) return interpolate(trail[i], trail[i - 1], remaining / length);
+    remaining -= length;
+  }
+  return earliest ?? trail[0] ?? null;
+};
 
-    // If time is past the ghost's total run duration, stay at finish
-    if (nextPointIndex === -1) return data[data.length - 1];
-    
-    // If we haven't reached the first point's relative time yet
-    if (nextPointIndex === 0) return data[0];
+export interface GhostMapContext {
+  plannedPath: readonly Coordinate[];
+  userLocation: Coordinate | null;
+  userTrail: readonly TrackPoint[];
+  userDistance: number;
+  skipSegment?: (index: number) => boolean;
+  paused: boolean;
+}
 
-    const prevPoint = data[nextPointIndex - 1];
-    const nextPoint = data[nextPointIndex];
+export const ghostMapPosition = (ghostDistance: number, context: GhostMapContext): Coordinate | null => {
+  const { userLocation, plannedPath, userTrail, userDistance, skipSegment } = context;
+  if (!userLocation) return null;
+  if (plannedPath.length > 1 && distanceToPath(userLocation, plannedPath) <= GHOST_PATH_TOLERANCE_M) {
+    return positionAlongPath(plannedPath, ghostDistance);
+  }
+  const gap = ghostDistance - userDistance;
+  // An ahead ghost in a free/off-route run has no known future road position.
+  return gap < 0 ? positionBehindUser(userTrail, -gap, skipSegment) ?? userLocation : userLocation;
+};
 
-    // 4. LERP (Linear Interpolation) for smooth movement between recorded points
-    const segmentDuration = Number(nextPoint.timestamp) - Number(prevPoint.timestamp);
-    const timeIntoSegment = targetInGhostTimeline - Number(prevPoint.timestamp);
+export interface GhostFrame { distance: number; position: Coordinate | null }
 
-    const ratio = segmentDuration > 0 ? timeIntoSegment / segmentDuration : 0;
-
-    // Never glide across a gap or a ride: wait at the last real point.
-    if (!isRunStep(prevPoint, nextPoint)) return { latitude: prevPoint.latitude, longitude: prevPoint.longitude };
-
-    return {
-      latitude: prevPoint.latitude + (nextPoint.latitude - prevPoint.latitude) * ratio,
-      longitude: prevPoint.longitude + (nextPoint.longitude - prevPoint.longitude) * ratio,
-    };
-  },
-  /**
-   * The route as lines to draw: vehicle stretches are left out and the line
-   * breaks at gaps, so it never draws a straight line through places the
-   * runner never went.
-   */
-  splitRoute: (data: Pt[]): { latitude: number; longitude: number }[][] => {
-    const out: { latitude: number; longitude: number }[][] = [];
-    let cur: { latitude: number; longitude: number }[] = [];
-    for (let i = 0; i < data.length; i++) {
-      const p = data[i];
-      if (i > 0 && !isRunStep(data[i - 1], p)) {
-        if (cur.length > 1) out.push(cur);
-        cur = [];
-      }
-      if (!p.isVehicle) cur.push({ latitude: Number(p.latitude), longitude: Number(p.longitude) });
-    }
-    if (cur.length > 1) out.push(cur);
-    return out;
-  },
-
-  /** How far (m) from this point the ghost's route starts. */
-  startDistance: (data: Pt[], from: Pt): number => (data.length ? metersBetween(data[0], from) : 0),
-
-  /**
-   * How many metres the ghost has run after this much race time, counting
-   * the same way as the runner's distance (no rides, no gaps).
-   */
-  getGhostDistance: (data: Pt[], userElapsedMs: number): number => {
-    if (!data || data.length < 2) return 0;
-    const target = Number(data[0].timestamp) + userElapsedMs;
-    let meters = 0;
-    for (let i = 1; i < data.length; i++) {
-      const a = data[i - 1];
-      const b = data[i];
-      const ta = Number(a.timestamp);
-      const tb = Number(b.timestamp);
-      if (ta >= target) break;
-      if (!isRunStep(a, b)) continue;
-      const step = metersBetween(a, b);
-      if (tb <= target) meters += step;
-      else {
-        meters += tb > ta ? step * ((target - ta) / (tb - ta)) : 0;
-        break;
-      }
-    }
-    return meters;
-  },
+/** The route is read at each tick; changing it never recreates the opponent or clock. */
+export const startGhostClock = (
+  target: GhostTarget,
+  getElapsedSeconds: () => number,
+  getContext: () => GhostMapContext | undefined,
+  onFrame: (frame: GhostFrame) => void,
+): (() => void) => {
+  let lastSecond = -1;
+  const tick = () => {
+    const context = getContext();
+    if (context?.paused) return;
+    const second = Math.max(0, Math.floor(getElapsedSeconds()));
+    if (second === lastSecond) return;
+    lastSecond = second;
+    const distance = ghostTargetDistanceAt(second, target);
+    onFrame({ distance, position: context ? ghostMapPosition(distance, context) : null });
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  return () => clearInterval(timer);
 };

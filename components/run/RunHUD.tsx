@@ -74,7 +74,7 @@ export const RunHUD = ({
   flags?: { reached: number; total: number };
   /** Resonance role and stamina (0 to 1), shown in the expanded panel. */
   resonance?: { role: CivicRole; stamina: number };
-  /** Metres ahead of your ghost (negative: behind). null when not racing one. */
+  /** Ghost distance minus user distance: positive means ghost ahead. null when disabled. */
   ghostGapM?: number | null;
 }) => {
   const insets = useSafeAreaInsets();
@@ -114,11 +114,11 @@ export const RunHUD = ({
   const ghost =
     ghostGapM === null || ghostGapM === undefined
       ? null
-      : Math.abs(ghostGapM) < 5
+      : Math.round(Math.abs(ghostGapM)) === 0
         ? { text: "Level with your ghost", color: KARELA.color.aqua }
         : ghostGapM > 0
-          ? { text: `You're ${gapText(ghostGapM)} ahead of your ghost`, color: KARELA.color.brand }
-          : { text: `Ghost is ${gapText(-ghostGapM)} ahead`, color: KARELA.color.aqua };
+          ? { text: `Ghost ${gapText(ghostGapM)} ahead`, color: KARELA.color.aqua }
+          : { text: `Ghost ${gapText(-ghostGapM)} behind`, color: KARELA.color.brand };
 
   return (
     <View style={[s.wrap, { top: insets.top + KARELA.space.sm }]} pointerEvents="box-none">
