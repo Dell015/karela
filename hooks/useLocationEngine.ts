@@ -8,6 +8,7 @@ import {
 } from "@/services/backgroundRun";
 import { startGhostClock, type Coordinate, type GhostMapContext, type GhostTarget } from "@/services/tracker/GhostEngine";
 import { GpsKalmanFilter } from "@/services/tracker/GpsKalmanFilter";
+import { judgeStretch, MOTION_WINDOW_MS, trimWindow, type Fix as MotionFix, type StepSample } from "@/services/tracker/motionCheck";
 import * as Location from "expo-location";
 import { Magnetometer } from "expo-sensors";
 import { useEffect, useRef, useState } from "react";
@@ -36,10 +37,10 @@ const getDistance = (
  *   so the ghost waits while you're paused instead of running on.
  */
 export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () => number, getGhostContext?: () => GhostMapContext) => {
-  const { isPhysicallyMoving } = useMotionShield();
+  const { isPhysicallyMoving, stepCount, stepsAvailable } = useMotionShield();
 
   const [path, setPath] = useState<
-    { latitude: number; longitude: number; isVehicle: boolean; timestamp: number }[]
+    { latitude: number; longitude: number; isVehicle: boolean; noSteps?: boolean; timestamp: number }[]
   >([]);
   const [ghostPosition, setGhostPosition] = useState<Coordinate | null>(null);
   const [ghostDistance, setGhostDistance] = useState(0);
@@ -63,6 +64,25 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
   const kalmanRef = useRef(new GpsKalmanFilter(3));
   const lastAcceptedRef = useRef<{ latitude: number; longitude: number; timestamp: number } | null>(null);
 
+  // --- STEP CHECK (QA H4, services/tracker/motionCheck.ts) ---
+  // Step counter readings and the last few live fixes, kept in refs because
+  // acceptPoint runs inside the location watcher set up on the first render.
+  const stepSamplesRef = useRef<StepSample[]>([]);
+  const stepsAvailableRef = useRef(false);
+  const recentFixesRef = useRef<MotionFix[]>([]);
+  useEffect(() => {
+    stepsAvailableRef.current = stepsAvailable;
+    stepSamplesRef.current = stepsAvailable ? [{ t: Date.now(), steps: 0 }] : [];
+  }, [stepsAvailable]);
+  useEffect(() => {
+    if (!stepsAvailableRef.current || stepCount <= 0) return;
+    const now = Date.now();
+    const samples = [...stepSamplesRef.current, { t: now, steps: stepCount }];
+    // Keep one reading from before the window, so steps across its start add up.
+    while (samples.length > 1 && samples[1].t < now - 2 * MOTION_WINDOW_MS) samples.shift();
+    stepSamplesRef.current = samples;
+  }, [stepCount]);
+
   // --- TUNING CONSTANTS ---
   const DISPLAY_ACCURACY_M = 50;     // Looser gate for map display
   const ACCURACY_GATE_M = 20;        // Strict gate for run-path recording
@@ -83,19 +103,23 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
   }, [isPhysicallyMoving]);
 
   type Fix = { latitude: number; longitude: number; timestamp: number };
-  type TrailPoint = Fix & { isVehicle: boolean };
+  type TrailPoint = Fix & { isVehicle: boolean; noSteps?: boolean };
 
   /**
    * The checks every trail point goes through, live or recorded in the
-   * background: jitter, impossible jumps and vehicle speed. Returns the
-   * point to add, or null. Updates the last accepted point and the total.
+   * background: jitter, impossible jumps and vehicle speed. Live fixes also
+   * get the step and sustained-speed checks (QA H4); points recorded with
+   * the screen locked can't, because the step counter wasn't read then.
+   * Returns the point to add, or null. Updates the last accepted point and
+   * the total.
    */
-  const acceptPoint = (point: Fix, speedMps: number): TrailPoint | null => {
+  const acceptPoint = (point: Fix, speedMps: number, live = true): TrailPoint | null => {
     const speedKmH = speedMps > 0 ? Math.round(speedMps * 3.6) : 0;
-    const isVehicle = speedKmH > VELOCITY_CAP;
+    let isVehicle = speedKmH > VELOCITY_CAP;
     const last = lastAcceptedRef.current;
     if (!last) {
       lastAcceptedRef.current = point;
+      recentFixesRef.current = live ? [point] : [];
       return { ...point, isVehicle };
     }
 
@@ -113,11 +137,24 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
 
     lastAcceptedRef.current = point;
 
+    // STEP AND SUSTAINED-SPEED CHECKS over the last 30 s of live fixes
+    let noSteps = false;
+    if (live) {
+      const recent = trimWindow([...recentFixesRef.current, point], point.timestamp);
+      recentFixesRef.current = recent;
+      const verdict = judgeStretch(recent, stepsAvailableRef.current ? stepSamplesRef.current : null);
+      isVehicle = isVehicle || verdict.tooFast;
+      noSteps = !isVehicle && verdict.noSteps;
+    } else {
+      // A gap with no step readings: start the window again after it.
+      recentFixesRef.current = [point];
+    }
+
     // DISTANCE ACCUMULATION — only count human-powered movement
-    if (!isVehicle && isMovingRef.current) {
+    if (!isVehicle && !noSteps && isMovingRef.current) {
       setTotalDistance((prev) => prev + distanceMoved);
     }
-    return { ...point, isVehicle };
+    return noSteps ? { ...point, isVehicle, noSteps } : { ...point, isVehicle };
   };
 
   // --- SCREEN LOCKED: points recorded in the background (services/backgroundRun.ts) ---
@@ -131,7 +168,7 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
     for (const p of takeBackgroundPoints()) {
       const last = lastAcceptedRef.current;
       if (last && p.timestamp <= last.timestamp) continue;
-      const accepted = acceptPoint({ latitude: p.latitude, longitude: p.longitude, timestamp: p.timestamp }, p.speed);
+      const accepted = acceptPoint({ latitude: p.latitude, longitude: p.longitude, timestamp: p.timestamp }, p.speed, false);
       if (accepted) added.push(accepted);
     }
     if (added.length) setPath((current) => [...current, ...added]);
@@ -168,6 +205,7 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
       // Don't reset kalmanRef — we want currentLocation to stay visible
       // Only reset the path-recording reference
       lastAcceptedRef.current = null;
+      recentFixesRef.current = [];
     } else {
       raceStartTimeRef.current = null;
       setGhostPosition(null);
