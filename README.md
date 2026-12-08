@@ -180,7 +180,7 @@ karela/
 │   ├── tracker/                # GPS & movement utilities
 │   │   ├── routingService.ts   # Route planning (OSRM)
 │   │   ├── GpsKalmanFilter.ts  # GPS noise filtering
-│   │   ├── GhostEngine.ts      # Legacy ghost replay
+│   │   ├── GhostEngine.ts      # Route-free ghost: distance over time, map placement, 1 s clock
 │   │   └── geoUtils.ts         # Geo math utilities
 │   ├── gemSystem.ts            # How Gems are earned (prices live on the server)
 │   ├── shop.ts                 # Shop catalogue and purchases (server functions)
