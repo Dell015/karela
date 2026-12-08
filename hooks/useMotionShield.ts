@@ -26,6 +26,9 @@ export const useMotionShield = () => {
   const [isPhysicallyMoving, setIsPhysicallyMoving] = useState(false);
   const [stepCount, setStepCount] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  // True while the step counter is watching. stepCount counts from when it
+  // started, so it is only meaningful while this is true (QA H4 step check).
+  const [stepsAvailable, setStepsAvailable] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -36,6 +39,7 @@ export const useMotionShield = () => {
     const stopWatching = () => {
       subscription?.remove();
       subscription = null;
+      setStepsAvailable(false);
       if (timeoutRef.current) {
         clearTimeout(timeoutRef.current);
         timeoutRef.current = null;
@@ -82,6 +86,8 @@ export const useMotionShield = () => {
             timeoutRef.current = null;
           }, 5000);
         });
+        setStepCount(0);
+        setStepsAvailable(true);
       } catch (error) {
         if (!cancelled) console.warn('Motion sensor setup failed:', error);
       } finally {
@@ -101,5 +107,5 @@ export const useMotionShield = () => {
     };
   }, []);
 
-  return { isPhysicallyMoving, stepCount, permissionDenied };
+  return { isPhysicallyMoving, stepCount, stepsAvailable, permissionDenied };
 };
