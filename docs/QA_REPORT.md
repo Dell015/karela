@@ -180,7 +180,7 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 - **M2. Performance on low-end Android (Open).** One map line per GPS segment; map in a scroll view; list in a scroll view; 3D on Home; the route is passed in the URL.
 - **M3. Time zones (Partly).** Three spots still use UTC dates (`dashboard.tsx:210`, `onboarding.ts:124,137`). The new server code uses Philippine time throughout.
 - **M4. Speed quests are tracked by distance (Open).**
-- **M5. Adaptive features run on empty input (Open).** `decayModel: null` in 3 places; Resonance always gets `isGhostAhead: false`.
+- **M5. Adaptive features run on empty input (Partly).** The run screen now gives Resonance the real ghost gap. `decayModel: null` is still passed in `app/drawer/dashboard.tsx` and `hooks/useQuestEngine.ts`.
 - **M6. Stats are estimates shown as facts (Partly).** Calories now use body weight (1 kcal/kg/km) and are labelled as estimates; steps are still 1,310/km.
 - **M8. Robustness (Open).** Level-up lock is per device; `syncRunToMissions` uses `Promise.all`; no limit on `getMissions`; a failed profile load leaves the user signed in with no profile.
 - **M9. Accessibility (Partly).** 83 labels and roles now (was 0), and the new screens are labelled. Older screens and colour-only states (ghost ahead/behind) remain.
@@ -197,8 +197,8 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 - **L1. Unused code (Partly).** Still there: `components/AvatarView.tsx` (empty file), `services/QuestGenerator.ts` (unused), `NotificationService.updateRaceWidget` (never called), `app/dashboard/character_creation.tsx` (no button opens it). Removed: sample-data seeders, unused styles, client-side gem prices.
 - **L2.** 14 `console.log` and 75 `any`.
 - **L3.** Several copies of the distance (haversine) function.
-- **L5. Two ghost systems (Open).** Works because `maps.tsx` converts formats.
-- **L6.** The ghost replays from its own start point.
+- **L5. Two ghost systems (Fixed 2026-12-08).** Every tier (adaptive, best run, Ani Pacer) is now one distance-over-time target in `services/tracker/GhostEngine.ts` (see `docs/GHOST_ROUTE_INDEPENDENCE_LOG.md`).
+- **L6. The ghost replayed from its own start point (Fixed 2026-12-08).** The ghost no longer follows an old route; it is placed on today's flags or trail.
 - **L7. Emoji in alerts (Fixed).** None left.
 
 ### 5.6 Lint warnings (32, no errors)
