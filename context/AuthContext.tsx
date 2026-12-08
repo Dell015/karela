@@ -13,6 +13,7 @@ import { clearBuffs, getBuffs, refreshBuffs } from "../services/buffs";
 import { getEffectiveStreak, settleStreak } from "../services/streakService";
 import { flushTerritoryQueue, getTerritories } from "../services/territory";
 import { syncRunOutbox, type SyncResult } from "../services/runOutbox";
+import { refreshStudyMode, restoreGhostHistory } from "../services/studyLog";
 import { setAiConsent } from "../services/ai/aiService";
 
 // 1. STYLED INTERFACE (unchanged — keeps the rest of the app compatible)
@@ -329,6 +330,10 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           // Runs finished offline, then the territory they queued.
           if ((await syncRunOutbox(su.id)).synced > 0) await loadProfile(su.id);
           await flushTerritoryQueue();
+          // Study: which Ghost this account gets (set by the research team),
+          // and the Ghost history on a new phone (services/studyLog.ts).
+          await refreshStudyMode();
+          await restoreGhostHistory();
         })();
 
         // Realtime profile subscription (replaces Firestore onSnapshot)
@@ -396,6 +401,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       void syncRunOutbox(uid).then(async (r) => {
         if (r.synced > 0) await loadProfile(uid);
         await flushTerritoryQueue();
+        // The experimental group's Ghost changes at week 3: check again.
+        await refreshStudyMode();
       });
     });
     return () => sub.remove();

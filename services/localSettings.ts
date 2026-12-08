@@ -31,6 +31,14 @@ export interface LocalSettings {
    * normal Ghost (adaptive from the third run).
    */
   studyGroup: "none" | "adaptive" | "static";
+  /**
+   * Since 2026-12-09 the research team sets the study arm on the server
+   * (supabase/24_study_log.sql) and services/studyLog.ts refreshStudyMode
+   * caches the result here: studyGroup is "static" while the account must
+   * use the static Ghost, otherwise "none". inStudy is true for enrolled
+   * accounts. Neither can be changed in the app.
+   */
+  inStudy: boolean;
 }
 
 /** aboutkarela.md "User Privacy Controls": up to 5 zones, 100 m radius. */
@@ -51,6 +59,7 @@ export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   reminderHour: 17,
   privacyZones: [],
   studyGroup: "none",
+  inStudy: false,
 };
 
 const KEY = "karela.localSettings.v1";
@@ -62,6 +71,7 @@ const sanitize = (raw: any): LocalSettings => {
   const s = { ...DEFAULT_LOCAL_SETTINGS, ...(raw || {}) };
   if (!REMINDER_HOURS.includes(s.reminderHour)) s.reminderHour = DEFAULT_LOCAL_SETTINGS.reminderHour;
   if (!["none", "adaptive", "static"].includes(s.studyGroup)) s.studyGroup = "none";
+  s.inStudy = s.inStudy === true;
   s.privacyZones = Array.isArray(s.privacyZones)
     ? s.privacyZones
         .filter((z: any) => Number.isFinite(z?.latitude) && Number.isFinite(z?.longitude))
