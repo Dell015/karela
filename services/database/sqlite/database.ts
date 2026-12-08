@@ -45,6 +45,11 @@ export const initDatabase = () => {
       speed REAL NOT NULL DEFAULT 0
     );
   `);
+  // Added 2026-12-09 (QA H4): sectors won against the ghost. ALTER fails
+  // harmlessly when the column already exists.
+  try {
+    db.execSync("ALTER TABLE run_outbox ADD COLUMN sectors_won INTEGER NOT NULL DEFAULT 0;");
+  } catch {}
 };
 
 export const saveGhostRun = async (

@@ -52,6 +52,8 @@ export interface OutboxRun {
   seconds: number;
   calories: number;
   xp: number;
+  /** 500 m sectors crossed ahead of the ghost (QA H4). */
+  sectorsWon: number;
   path: TrackPoint[];
 }
 
@@ -68,6 +70,7 @@ type Row = {
   path_json: string;
   done: string;
   updated_at: number;
+  sectors_won?: number | null;
 };
 
 const fromRow = (r: Row): OutboxRun => {
@@ -85,6 +88,7 @@ const fromRow = (r: Row): OutboxRun => {
     seconds: r.seconds,
     calories: r.calories,
     xp: r.xp,
+    sectorsWon: Number(r.sectors_won) || 0,
     path,
   };
 };
@@ -110,6 +114,15 @@ export const saveRunProgress = async (id: string, meters: number, seconds: numbe
     "UPDATE run_outbox SET meters = ?, seconds = ?, path_json = ?, updated_at = ? WHERE id = ? AND state = 'active'",
     [Math.floor(meters), Math.floor(seconds), JSON.stringify(safe), Date.now(), id],
   );
+};
+
+/** Saves how many sectors were won so far, so a killed app keeps them. */
+export const recordSectorsWon = (id: string, sectorsWon: number) => {
+  db.runSync("UPDATE run_outbox SET sectors_won = ?, updated_at = ? WHERE id = ? AND state = 'active'", [
+    Math.max(0, Math.floor(sectorsWon)),
+    Date.now(),
+    id,
+  ]);
 };
 
 /** Ends the run; the summary screen opens it by id. */
@@ -223,6 +236,8 @@ const saveHistory = async (run: OutboxRun): Promise<Step[]> => {
     p_calories: run.calories,
     p_xp: run.xp,
     p_finished_at: new Date(run.finishedAt ?? run.startedAt).toISOString(),
+    // The server pays at most one sector per 500 m it counts (22_sector_gems.sql).
+    p_sectors_won: run.sectorsWon,
   });
   return SERVER_PAID;
 };
@@ -289,7 +304,7 @@ const syncOne = async (run: OutboxRun, done: Set<Step>) => {
   });
 
   await step("gems", async () => {
-    const sectors = getTotalSectors(run.meters);
+    const sectors = Math.min(run.sectorsWon, getTotalSectors(run.meters));
     if (sectors <= 0) return;
     const { gem_multiplier } = await getBuffs();
     await incrementStats(uid, { gems: Math.round(sectors * GEM_EARNINGS.SECTOR_BONUS * gem_multiplier) });
