@@ -32,6 +32,9 @@ looking for something each file creates.
 | `20_lock_missions.sql` | Yes | migration record 2026-12-06 |
 | `21_civic_privacy.sql` | Yes | migration record 2026-12-09; checked bucket, policies and column grants as a signed-in user |
 | `22_sector_gems.sql` | Yes | migration record 2026-12-09; one `finish_run` left, sector cap and old-app call tested in a rolled-back transaction |
+| `23_edge_calls.sql` | Yes | migration record 2026-12-09 |
+
+Edge Functions deployed 2026-12-09: `ani`, `weather` (from `supabase/functions/`, JWT required). Secrets they need: `GEMINI_API_KEY`, `OPENWEATHER_API_KEY`.
 
 `landmarks_tuguegarao.sql` is seed data for `landmarks`. `demo/` and `tests/`
 are not migrations.

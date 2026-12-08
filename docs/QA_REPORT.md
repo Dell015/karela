@@ -108,8 +108,7 @@ Status words: **Open** (not started), **Partly** (some done, see note), **Fixed*
 `15_server_rewards.sql`: `finish_run` works out a run's XP, Gems, calories, streak and quest progress from its distance and time; `claim_mission` checks and pays a quest at once; `submit_civic_report` pays the report itself; `reset_my_progress` replaces the phone's reset. The app can't call `increment_stats`, `set_stats` takes only body details, Ani notes and quest dates, and the app can only expire a quest (new quests get capped XP, a minimum target and a limit per day / week / month). All numbers are in `karela_reward_rules()`. The app falls back to the old way until `15_` is run. 30 SQL checks in `supabase/tests/t15.mjs`; the civic report function itself needs PostGIS and isn't covered there (test it on the device).
 *Still open:* the distance itself still comes from the phone (H4; the server caps it at 35 km/h). Civic rewards are still paid when a report is sent (C4).
 
-**C3. Gemini and weather keys ship inside the app. (Open)**
-*Fix:* a Supabase Edge Function holds the keys, checks the login and rate-limits. Check git history for `.env` (section 3).
+**C3. Gemini and weather keys ship inside the app. (Fixed 2026-12-09, needs the secrets set and a device test)** Two Edge Functions hold the keys: `supabase/functions/ani` builds every prompt on the server with Ani's rules, reads the athlete details from the profile, checks AI consent and allows 50 calls a day; `supabase/functions/weather` rounds the location to about 1 km and allows 150 calls a day. Calls are counted in `edge_calls` (`23_edge_calls.sql`). The app calls them through `services/edgeFunctions.ts`. *Still to do:* set `GEMINI_API_KEY` and `OPENWEATHER_API_KEY` in Edge Functions > Secrets, and replace the old Gemini key (it shipped inside earlier builds). Check git history for `.env` (section 3).
 
 **C4. Civic rewards can be farmed. (Partly)**
 The app now sends the fixed 25 m radius, but the server still accepts any radius from the caller; no photo is required; +50 XP and +5 Gems are paid before anyone confirms.
@@ -156,7 +155,7 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 
 **H9. Signup has no validation, consent or age gate. (Partly)** The server now drops out-of-range body numbers (`07_`), but the form accepts anything and there's no privacy-policy acceptance or minimum age. *Fix:* validate ranges in the form, consent checkbox with a link, decide a minimum age.
 
-**H10. Ani forgets the conversation. (Partly)** Safety rules are in; each message is still sent alone, and calls are made from the phone. *Fix:* send recent turns; move to the Edge Function (C3).
+**H10. Ani forgets the conversation. (Fixed)** The last 6 turns go with each message, through the `ani` Edge Function (C3).
 
 **H11. The website says things the app doesn't do yet. (Partly)** See section 7.
 
