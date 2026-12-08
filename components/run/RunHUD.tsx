@@ -109,8 +109,6 @@ export const RunHUD = ({
           ? { icon: "cellular-outline" as const, text: "Weak GPS. Distance may lag until the signal improves.", color: KARELA.color.civic }
           : null;
 
-  const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${resonance ? ` ${ROLE_CONFIG[resonance.role].label}, ${Math.round(resonance.stamina * 100)} percent stamina.` : ""}${paused ? " Paused." : ""}`;
-  const timeColor = paused ? { color: KARELA.color.gold } : null;
   const ghost =
     ghostGapM === null || ghostGapM === undefined
       ? null
@@ -119,6 +117,8 @@ export const RunHUD = ({
         : ghostGapM > 0
           ? { text: `Ghost ${gapText(ghostGapM)} ahead`, color: KARELA.color.aqua }
           : { text: `Ghost ${gapText(-ghostGapM)} behind`, color: KARELA.color.brand };
+  const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${resonance ? ` ${ROLE_CONFIG[resonance.role].label}, ${Math.round(resonance.stamina * 100)} percent stamina.` : ""}${ghost ? ` ${ghost.text}.` : ""}${paused ? " Paused." : ""}`;
+  const timeColor = paused ? { color: KARELA.color.gold } : null;
 
   return (
     <View style={[s.wrap, { top: insets.top + KARELA.space.sm }]} pointerEvents="box-none">
