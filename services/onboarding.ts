@@ -92,7 +92,7 @@ export const ONBOARDING_ARC: OnboardingDay[] = [
     xp_reward: 200,
     gem_reward: 25,
     type: "distance",
-    milestone: "Sector bonus system active — 5 gems per 500m.",
+    milestone: "Sector bonus system active: 5 Gems for every 500 m sector you finish ahead of your ghost.",
   },
   {
     day: 7,
