@@ -580,6 +580,26 @@ per km). Weight comes from the profile; 70 kg if it's missing or outside
 (`caloriesFor`), which also holds distance, pace, XP (1 per 10 m) and the
 display formats, so the run screen, the summary and the saved run agree.
 
+### 6.8 Saved runs and the study log
+
+A finished run is a **saved run** when it passes `keepCheck` (`services/runMath.ts`):
+
+```
+keep = meters ≥ 50  AND  seconds ≥ 120  AND  GPS fixes ≥ 10
+       AND  counted distance ÷ distance moved ≥ 0.5
+```
+
+Saved runs are kept automatically (the user can discard one). Each one's
+one-minute segments are cut with `segmentRun`, exactly as the AEDFM cuts them,
+and sent with the model's prediction for the middle of each minute:
+
+```
+predicted_mps(i) = P(t_mid,i)          (Eq. 1, no Ghost lead)
+MAPE             = mean |actual − predicted| ÷ actual × 100
+```
+
+No coordinates are sent. See `docs/STUDY_GUIDE.md`.
+
 ### 6.7 Run distance, time and pace
 
 ```

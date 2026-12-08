@@ -173,6 +173,10 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 **N7. Gem packs and the Scout Pass are screens only.** `services/store.ts` has `STORE_OPEN = false`; Buy says nothing was charged. To sell for real: publish, create the products in Play Console and App Store Connect (ids are in `store.ts`), add a billing library (needs a development build, not Expo Go), and add Gems or the pass only after the server checks the receipt. The Scout Pass track, season dates and pack prices are drafts for the owner to review. **Open decision:** may bought Gems buy competitive items (Territory Boost, streak items)?
 **N6. Reset progress lowers Squad XP.** Squad XP counts XP earned while in the squad, so a member who resets takes their share back to zero. Probably fine; decide if a reset should keep it.
 
+### 5.3b Study log (2026-12-09)
+
+**S1. The RQ1 study couldn't be measured from the app. (Built 2026-12-09, needs device test)** The paper's analysis needs run starts (route completion rate), each saved run's predicted vs actual pace per minute (MAPE), a team-controlled study arm, and a Ghost history that survives a new phone. Now: a finished run is kept automatically when it passes the quality check (`keepCheck` in `services/runMath.ts`: 50 m, 2 minutes, mostly counted, 10 GPS fixes), with Discard for mistakes, and one Done button replaces "Save and finish" + "Save as ghost". The phone logs run starts offline and sends each kept run's one-minute paces, the AEDFM prediction and the Ghost type (`services/studyLog.ts`, `services/studyMath.ts`), with no coordinates. The team sets each participant's arm and start date on the server (`24_study_log.sql`); the app reads only which Ghost to use and no longer has a study option in Settings. A new phone rebuilds its Ghost history from the server. Enrolment and analysis queries: `docs/STUDY_GUIDE.md`. *Limits:* calibration learned on an old phone isn't restored; runs from before 24 have no segments.
+
 ### 5.4 Medium
 
 - **M1. Two GPS engines (Open).** Home and Run each start `useLocationEngine`.
