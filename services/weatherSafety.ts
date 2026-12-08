@@ -1,3 +1,5 @@
+import { callEdge } from "@/services/edgeFunctions";
+
 /**
  * Bayanihan Protocol, the automatic part (Tier 0 and Tier 1).
  *
@@ -17,7 +19,8 @@ export type WeatherTier = 0 | 1;
 
 /** The fields we read from an OpenWeatherMap "current weather" response (units=metric). */
 export interface OwmCurrent {
-  weather?: { id?: number; description?: string }[];
+  name?: string;
+  weather?: { id?: number; description?: string; icon?: string }[];
   wind?: { speed?: number }; // m/s
   rain?: { "1h"?: number }; // mm in the last hour
   main?: { temp?: number; humidity?: number; feels_like?: number };
@@ -80,21 +83,43 @@ export interface RunWeather {
 }
 
 /**
+ * Current weather from OpenWeatherMap, through the "weather" Edge Function
+ * (supabase/functions/weather), which holds the key (QA C3). Coordinates are
+ * rounded to 2 decimals (about 1 km) before they leave the phone. Returns
+ * null when there's no signal, no answer in 5 s, or the server has no key.
+ */
+export const fetchWeatherData = async (lat: number, lon: number): Promise<OwmCurrent | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 5000);
+  });
+  try {
+    const data = await Promise.race([
+      callEdge<OwmCurrent & { cod?: number | string }>("weather", {
+        lat: Number(lat.toFixed(2)),
+        lon: Number(lon.toFixed(2)),
+      }),
+      timeout,
+    ]);
+    if (!data || Number(data.cod) !== 200 || !data.main) return null;
+    return data;
+  } catch (e) {
+    console.warn("Weather unavailable:", e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/**
  * The weather where the runner is, for the check when Start is tapped.
- * Coordinates are rounded to 2 decimals (about 1 km) before they leave the
- * phone. Returns null when there's no key, no signal or no answer in 5 s;
- * the caller then lets the run start (it can't know, so it doesn't block).
+ * Returns null when it can't be known; the caller then lets the run start
+ * (it can't know, so it doesn't block).
  */
 export const fetchRunWeather = async (lat: number, lon: number): Promise<RunWeather | null> => {
-  const key = process.env.EXPO_PUBLIC_WEATHER_API_KEY;
-  if (!key) return null;
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 5000);
   try {
-    const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}&units=metric&appid=${key}`;
-    const res = await fetch(url, { signal: ctrl.signal });
-    const data = (await res.json()) as OwmCurrent & { cod?: number | string };
-    if (Number(data.cod) !== 200 || !data.main) return null;
+    const data = await fetchWeatherData(lat, lon);
+    if (!data?.main) return null;
     const hi = heatIndexC(data.main.temp, data.main.humidity, data.main.feels_like);
     return {
       tier: getWeatherTier(data),
@@ -104,8 +129,6 @@ export const fetchRunWeather = async (lat: number, lon: number): Promise<RunWeat
     };
   } catch {
     return null;
-  } finally {
-    clearTimeout(timer);
   }
 };
 

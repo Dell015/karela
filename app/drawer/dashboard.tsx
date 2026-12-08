@@ -24,7 +24,7 @@ import { subscribeToMissions } from "@/services/database/supabase/missions";
 import { getNearbyNodes } from "@/services/engines/CivicEngine";
 import { QuestEngine } from "@/services/engines/QuestEngine";
 import { getEffectiveStreak, isStreakAtRisk } from "@/services/streakService";
-import { getWeatherLine, getWeatherTier, heatIndexC, WeatherTier } from "@/services/weatherSafety";
+import { fetchWeatherData, getWeatherLine, getWeatherTier, heatIndexC, WeatherTier } from "@/services/weatherSafety";
 import { KARELA } from "@/styles/designSystem";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -84,8 +84,7 @@ export default function Dashboard() {
     city: "Unknown",
     icon: "01d",
     tier: null,
-    // Without a key there is nothing to load, so say so instead of "Checking..." forever.
-    status: process.env.EXPO_PUBLIC_WEATHER_API_KEY ? "loading" : "unavailable",
+    status: "loading",
   });
 
   // Weather where the user is. Until GPS answers, Tuguegarao (the pilot city).
@@ -95,37 +94,21 @@ export default function Dashboard() {
   const weatherAt = useRef(0);
   const weatherFromGps = useRef(false);
   const fetchWeather = async (where: { lat: number; lon: number }, fromGps: boolean) => {
-    const API_KEY = process.env.EXPO_PUBLIC_WEATHER_API_KEY;
-    if (!API_KEY) {
-      console.warn("Weather: EXPO_PUBLIC_WEATHER_API_KEY is not set");
-      setWeather((prev) => ({ ...prev, status: "unavailable" }));
-      return;
-    }
-    try {
-      const lat = where.lat.toFixed(2);
-      const lon = where.lon.toFixed(2);
-      const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=metric&appid=${API_KEY}`;
-      const response = await fetch(url);
-      const data = await response.json();
-      if (Number(data.cod) === 200 && data.main) {
-        weatherAt.current = Date.now();
-        weatherFromGps.current = fromGps;
-        setWeather({
-          temp: Math.round(data.main.temp),
-          desc: data.weather[0].description,
-          city: data.name || (fromGps ? "your area" : "Tuguegarao"),
-          icon: data.weather[0].icon,
-          tier: getWeatherTier(data),
-          heat: heatIndexC(data.main.temp, data.main.humidity, data.main.feels_like),
-          status: "ok",
-        });
-      } else {
-        // 401 means the key is wrong or not active yet (new keys take a while).
-        console.warn("Weather:", data.cod, data.message);
-        setWeather((prev) => ({ ...prev, status: "unavailable" }));
-      }
-    } catch (error) {
-      console.warn("Weather fetch failed:", error);
+    // Through the "weather" Edge Function, which holds the key (QA C3).
+    const data = await fetchWeatherData(where.lat, where.lon);
+    if (data?.main) {
+      weatherAt.current = Date.now();
+      weatherFromGps.current = fromGps;
+      setWeather({
+        temp: Math.round(data.main.temp ?? 0),
+        desc: data.weather?.[0]?.description ?? "",
+        city: data.name || (fromGps ? "your area" : "Tuguegarao"),
+        icon: data.weather?.[0]?.icon ?? "01d",
+        tier: getWeatherTier(data),
+        heat: heatIndexC(data.main.temp, data.main.humidity, data.main.feels_like),
+        status: "ok",
+      });
+    } else {
       setWeather((prev) => ({ ...prev, status: "unavailable" }));
     }
   };
