@@ -40,7 +40,13 @@ export const AniConsole = () => {
 
   return (
     <Animated.View style={[dashboard_ui.characterBox, animatedAniContainerStyle, { overflow: 'hidden' }]}>
-      <Pressable onPress={toggleConsole} style={{ flex: 1 }}>
+      <Pressable
+        onPress={toggleConsole}
+        style={{ flex: 1 }}
+        accessibilityRole="button"
+        accessibilityLabel="Ani"
+        accessibilityHint="Shows buttons to change Ani's moves"
+      >
         <AniView action={currentAniAction} />
 
         <Animated.View style={[dashboard_ui.consoleOverlay, animatedControlsStyle]}>

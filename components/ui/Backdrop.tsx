@@ -43,6 +43,8 @@ function BackdropBase({ glow = true }: { glow?: boolean }) {
         source={require("@/assets/images/grain.png")}
         resizeMode="repeat"
         style={[StyleSheet.absoluteFill, styles.grain]}
+        accessible={false}
+        importantForAccessibility="no"
       />
     </View>
   );
