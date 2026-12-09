@@ -7,6 +7,7 @@ import { KARELA } from "@/styles/designSystem";
 import { ResonanceState } from "@/services/engines/ResonanceSystem";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
+import { cleanPhoto } from "@/services/photoPrep";
 import React, { useState } from "react";
 import { Alert, Dimensions, Linking, StyleSheet, Text, View } from "react-native";
 
@@ -110,9 +111,8 @@ export const CivicHUD = ({
     // 2. Open the in-app camera (gallery disabled — Proof of Impact requires live capture)
     const result = await ImagePicker.launchCameraAsync({
       mediaTypes: ["images"],
-      // QA M-10: smaller files for prepaid data. A real resize to about
-      // 1280 px needs expo-image-manipulator (not installed yet).
-      quality: 0.45,
+      // Kept high here: cleanPhoto below resizes to 1280 px and compresses once.
+      quality: 0.9,
       allowsEditing: false,
       exif: false,
     });
@@ -124,7 +124,9 @@ export const CivicHUD = ({
     // 3. Upload + submit
     setSubmitting(true);
     try {
-      await onSubmitReport(category, result.assets[0].uri);
+      // No GPS or camera details in the file, and small for prepaid data.
+      const clean = await cleanPhoto(result.assets[0]);
+      await onSubmitReport(category, clean.uri);
       setSheetOpen(false);
     } catch (e) {
       // Without this, a network failure leaves submitting=true forever and the
