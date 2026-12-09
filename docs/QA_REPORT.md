@@ -147,13 +147,13 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 
 **H4. Distance is easy to cheat. (Built 2026-12-09, needs device test)** Live stretches with fewer than 0.25 steps per metre over 30 s don't count, and neither does a 25 km/h average held for 20 s (`services/tracker/motionCheck.ts`). Sector Gems are paid only for 500 m lines crossed ahead of the ghost, at most one per 500 m the server counts (`22_sector_gems.sql`). *Limits:* the step check needs the step counter (not in Expo Go on Android, not with the screen locked); a bike slower than 25 km/h still counts on phones without it. The thresholds need a phone test. Sector counts come from the phone, capped by the server.
 
-**H5. Civic photos are public. (Open)** Bucket is public with no size, type or folder limits. *Fix:* private bucket, signed URLs, own-folder uploads, size and type limits (`09_` shows the pattern). Profile photos are public by design (unguessable names), noted on the "Your data" page.
+**H5. Civic photos are public. (Fixed by `21_`, 2026-12-09)** The bucket is private, uploads go only to the user's own folder with size and type limits, and photos are cleaned of EXIF before upload (P1). Profile photos are public by design (unguessable names), noted on the "Your data" page.
 
-**H6. Every user can read every report, with who and where. (Open)** *Fix:* own reports only; expose nodes without `created_by`.
+**H6. Every user can read every report, with who and where. (Fixed by `21_`, 2026-12-09)** Users read only their own reports; nodes are shared without who reported them.
 
 **H8. A cloud build will probably stop at launch. (Partly)** The Maps key is now in `.env.example`; EAS variables still unknown (section 3).
 
-**H9. Signup has no validation, consent or age gate. (Partly)** The server now drops out-of-range body numbers (`07_`), but the form accepts anything and there's no privacy-policy acceptance or minimum age. *Fix:* validate ranges in the form, consent checkbox with a link, decide a minimum age.
+**H9. Signup has no validation, consent or age gate. (Fixed 2026-12-10, `28_`)** The form checks every field (`services/signupValidation.ts`), requires the data notice to be accepted and 18 or older, and asks separately about Ani using Google Gemini. The server now saves that Gemini answer (it was dropped before, and a missing answer counted as yes), records when the notice was accepted, and refuses ages under 18. Only an explicit yes turns Gemini on; accounts made before this need to switch Ani on again in Settings.
 
 **H10. Ani forgets the conversation. (Fixed)** The last 6 turns go with each message, through the `ani` Edge Function (C3).
 
@@ -189,27 +189,27 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 
 ### 5.4 Medium
 
-- **M1. Two GPS engines (Open).** Home and Run each start `useLocationEngine`.
-- **M2. Performance on low-end Android (Open).** One map line per GPS segment; map in a scroll view; list in a scroll view; 3D on Home; the route is passed in the URL.
-- **M3. Time zones (Partly).** Three spots still use UTC dates (`dashboard.tsx:210`, `onboarding.ts:124,137`). The new server code uses Philippine time throughout.
+- **M1. Two GPS engines (Fixed).** Only the run screen starts `useLocationEngine`; Home uses a one-off approximate fix.
+- **M2. Performance on low-end Android (Partly, 2026-12-10).** The trail is one line per colour, and the drawn line now skips points under 4 m apart (the saved run keeps every fix). The 3D model is off Home and the summary opens by id, not a route in the URL. *Still to check on a low-end phone:* a 60-minute run stays smooth.
+- **M3. Time zones (Fixed).** Day keys use the phone's local date (`dayKey`); the remaining `toISOString()` calls are full timestamps. The server uses Philippine time throughout.
 - **M4. Speed quests are tracked by distance (Open).**
-- **M5. Adaptive features run on empty input (Partly).** The run screen now gives Resonance the real ghost gap. `decayModel: null` is still passed in `app/drawer/dashboard.tsx` and `hooks/useQuestEngine.ts`.
+- **M5. Adaptive features run on empty input (Partly).** The run screen now gives Resonance the real ghost gap. `decayModel: null` is still passed in `app/drawer/dashboard.tsx`.
 - **M6. Stats are estimates shown as facts (Partly).** Calories now use body weight (1 kcal/kg/km) and are labelled as estimates; steps are still 1,310/km.
-- **M8. Robustness (Open).** Level-up lock is per device; `syncRunToMissions` uses `Promise.all`; no limit on `getMissions`; a failed profile load leaves the user signed in with no profile.
+- **M8. Robustness (Fixed 2026-12-10).** Levelling up happens on the server in the same write as the reward (`karela_award`), so the phone-side level-up and its lock are gone. The old phone-side XP, Gems, totals, streak and quest-progress writes (all refused by the server since `15_`/`20_`) are removed. `getMissions` returns the newest 200. A failed profile load shows AuthGate's retry screen.
 - **M9. Accessibility (Partly).** 83 labels and roles now (was 0), and the new screens are labelled. Older screens and colour-only states (ghost ahead/behind) remain.
 - **M10. Routing uses the public OSRM demo server (Open).**
 - **M11. Auth hardening (Open).** No client throttling; weather city hardcoded to Tuguegarao.
-- **M12. No app tests (Open).** jest isn't installed, so `npm test` fails. SQL tests exist now (`supabase/tests`).
+- **M12. No app tests (Fixed).** `npm test` runs 84 Jest tests (ghost engine, run maths, Civic Quests, cleanup times). SQL tests are in `supabase/tests`.
 - **M13. App id looked like a typo (Fixed 2026-12-09).** Now `com.karela.app` on iOS and Android, set before any store upload. `react-native-wagmi-charts` is already gone.
-- **M14. Reconfirming a civic node has no limit (Open).**
+- **M14. Reconfirming a civic node has no limit (Fixed 2026-12-10, `27_`).** "Still there" counts only within 50 m of the hazard, once per hazard per day, and 20 times a day per user. The position is checked, not stored. Older app builds' calls do nothing.
 - **M15. Progress stats only counted runs saved as a ghost (Fixed).** Progress and Your activity now read `run_history` (every finished run) through `services/runAnalytics.ts`, with real charts (`components/charts/`).
 - **M7. Placeholder screens (Fixed).** Calendar uses real data, Shop and Guilds are real, the random build id is gone.
 
 ### 5.5 Low
 
-- **L1. Unused code (Partly).** Still there: `components/AvatarView.tsx` (empty file), `services/QuestGenerator.ts` (unused), `NotificationService.updateRaceWidget` (never called), `app/dashboard/character_creation.tsx` (no button opens it). Removed: sample-data seeders, unused styles, client-side gem prices.
-- **L2.** 14 `console.log` and 75 `any`.
-- **L3.** Several copies of the distance (haversine) function.
+- **L1. Unused code (Partly).** Still there: `NotificationService.updateRaceWidget` (never called) and `app/dashboard/character_creation.tsx` (kept for the planned character creator). Removed: `components/AvatarView.tsx`, `services/QuestGenerator.ts`, `hooks/useQuestEngine.ts`, sample-data seeders, unused styles, client-side gem prices.
+- **L2. (Partly)** `console.log` is down to the developer-only screens (Ani's demo reply, character creation). About 75 `any` remain.
+- **L3. (Fixed 2026-12-10)** One distance function, `calculateDistance` in `services/tracker/geoUtils.ts`; the four copies now use it.
 - **L5. Two ghost systems (Fixed 2026-12-08).** Every tier (adaptive, best run, Ani Pacer) is now one distance-over-time target in `services/tracker/GhostEngine.ts` (see `docs/GHOST_ROUTE_INDEPENDENCE_LOG.md`).
 - **L6. The ghost replayed from its own start point (Fixed 2026-12-08).** The ghost no longer follows an old route; it is placed on today's flags or trail.
 - **L7. Emoji in alerts (Fixed).** None left.
@@ -296,6 +296,12 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Place a route past a verified hazard: "Civic Quest nearby" shows; Add to route makes it a flag. Run past it: "Still there?" shows within 25 m. Check the card doesn't cover the run controls.
 - [ ] Squad leader: Settings > Open to new members, area "Caritan". Second account (no squad): Squad > Find a squad, search "carit", Ask to join; leader accepts.
 - [ ] Leader: Cleanups > Plan a cleanup at a verified hazard tomorrow 6 AM. Second account nearby: it shows, "I'm going" makes it 2 going. Leader cancels: it's gone for both.
+
+**QA fixes 2026-12-10** *(needs 27 and 28 applied)*
+- [ ] Tap a verified hazard far away, then "Still there": "Get within 50 m" shows. Walk to it and tap again: it counts. Tap again: "already confirmed today".
+- [ ] Sign up with the Gemini box unticked: Settings shows Ani off and she uses ready-made quests. Sign up ticked: Ani is on.
+- [ ] Sign up with age 17: the form stops you.
+- [ ] Run for 30+ minutes: the trail still looks smooth and the map doesn't lag.
 
 **Run tracking** *(still expected to fail)*
 - [ ] Ride a bike at 20 km/h: counted as running? *(H4)*
