@@ -278,7 +278,7 @@
               <ul>
                 <li>Spatial consensus run server-side with PostGIS</li>
                 <li>Confidence that fades until someone reconfirms</li>
-                <li>Verified data local governments can export</li>
+                <li>Verified hazard data for local governments (export planned)</li>
               </ul>
             </article>
           </div>
@@ -595,8 +595,8 @@
             <h2 class="h2" id="bay-title">When the storm comes, Karela <span class="grad">stops asking you to run.</span></h2>
             <p class="lead">
               Bayanihan turns Karela from a personal fitness app into volunteer
-              infrastructure: verified coordination and exportable data for
-              local governments during and after a disaster. Its most important
+              infrastructure: verified hazard reports now, and coordination and
+              exportable data for local governments later. Its most important
               rule is a limit on itself.
             </p>
           </div>
@@ -666,29 +666,29 @@
                 <p>Gallery uploads are blocked, so old photos can't be submitted.</p>
               </li>
               <li>
-                <h4>Before and after capture</h4>
-                <p>Cleanup and fortification quests need a split-screen pair.</p>
+                <h4>One new photo per report</h4>
+                <p>Every report needs its own photo, uploaded from the reporter's phone. A photo can't be reused.</p>
               </li>
               <li>
-                <h4>Metadata fingerprint</h4>
-                <p>GPS, altitude, device ID and a server timestamp, never the device clock.</p>
+                <h4>Three independent neighbours</h4>
+                <p>Nothing is paid until three people report the same spot, and reports from one squad or guild, or sent close together, count as one.</p>
               </li>
               <li>
-                <h4>Vanguard blind audit</h4>
-                <p>Three independent Vanguards from outside your Guild must all approve.</p>
+                <h4>Limits that stop farming</h4>
+                <p>One report per spot a day, three paid reports a day, and &ldquo;Still there&rdquo; only counts within 50&nbsp;m of the hazard.</p>
               </li>
               <li>
-                <h4>Rotating QR at major missions</h4>
-                <p>A Node Master code changes every 15 minutes and is scanned on arrival and departure.</p>
+                <h4>Private photos</h4>
+                <p>Location and phone details are removed from every photo before upload, and photos are never public.</p>
               </li>
             </ul>
           </div>
 
           <p class="small proof__note">
             About PAGASA: it has no open public API for typhoon bulletins and wind signals. Tier 0 and 1 escalate
-            automatically from weather data. Tier 2 to 4 need a Karela admin or
-            verified local-government coordinator to escalate by hand from
-            official bulletins. A webhook partnership is a later milestone.
+            automatically from weather data and are live in the pilot. Tier 2 to 4 are designed
+            but not yet live: they need a Karela admin or verified local-government coordinator to
+            escalate by hand from official bulletins. A webhook partnership is a later milestone.
           </p>
         </div>
       </section>
@@ -726,12 +726,12 @@
                 <tr>
                   <th scope="row">What movement counts?</th>
                   <td data-label="Others">Intentional athletic sessions</td>
-                  <td data-label="Karela">All of it: commutes, walks, errands</td>
+                  <td data-label="Karela">Every walk and run you track, step-checked. All-day steps are next.</td>
                 </tr>
                 <tr>
                   <th scope="row">Does it work offline?</th>
                   <td data-label="Others">Limited. Most features need data.</td>
-                  <td data-label="Karela">Fully, and it syncs when you're back online</td>
+                  <td data-label="Karela">Runs and civic reports save offline and sync later. Ani and the map need data.</td>
                 </tr>
                 <tr>
                   <th scope="row">Is it built for low-end Android?</th>
@@ -746,7 +746,7 @@
                 <tr>
                   <th scope="row">Are the quests personal?</th>
                   <td data-label="Others">No. Static challenges and global leaderboards.</td>
-                  <td data-label="Karela">Yes, generated for you and your city</td>
+                  <td data-label="Karela">Yes, sized to your level, your own pace data and your city's weather</td>
                 </tr>
                 <tr>
                   <th scope="row">What does it reward?</th>
@@ -756,7 +756,7 @@
                 <tr>
                   <th scope="row">Does it produce civic data?</th>
                   <td data-label="Others">No</td>
-                  <td data-label="Karela">Yes: verified reports local governments can export</td>
+                  <td data-label="Karela">Yes: hazards verified by independent neighbours, on a shared map</td>
                 </tr>
               </tbody>
             </table>
@@ -787,7 +787,7 @@
           <div class="facts">
             <div class="fact">
               <h3 class="h3">Local first.</h3>
-              <p>Tracking runs offline in SQLite and syncs to Supabase when you're back online. Every event carries a UUID, so syncing twice never double-counts.</p>
+              <p>Runs and civic reports are saved on the phone first and sync when you're back online. Each one carries a UUID, so a retry never counts twice.</p>
             </div>
             <div class="fact">
               <h3 class="h3">Runs on the phone you own.</h3>
@@ -795,7 +795,7 @@
             </div>
             <div class="fact">
               <h3 class="h3">Private by design.</h3>
-              <p>Built around RA&nbsp;10173. Raw GPS stays on your phone and is never uploaded as a full trail. Accelerometer data is discarded after use. Up to five 100&nbsp;m Privacy Zones are never stored, even locally, and account deletion completes within 72 hours.</p>
+              <p>Built around RA&nbsp;10173. Raw GPS stays on your phone and is never uploaded as a full trail. Step counts are used to check your run and aren't uploaded. Routes inside your Privacy Zones (up to five, 100&nbsp;m each) are never saved, and the zones stay on your phone. Deleting your account is immediate.</p>
             </div>
             <div class="fact fact--pilot">
               <h3 class="h3">Starting in Tuguegarao.</h3>
