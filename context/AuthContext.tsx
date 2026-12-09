@@ -4,13 +4,11 @@ import { supabase } from "../services/database/supabase/config";
 import {
     EDITABLE_STATS,
     getProfile,
-    incrementStats,
     setStats,
     subscribeToProfile,
 } from "../services/database/supabase/profiles";
-import { applyStreakMultiplier } from "../services/streakMultiplier";
-import { clearBuffs, getBuffs, refreshBuffs } from "../services/buffs";
-import { getEffectiveStreak, settleStreak } from "../services/streakService";
+import { clearBuffs, refreshBuffs } from "../services/buffs";
+import { settleStreak } from "../services/streakService";
 import { flushTerritoryQueue, getTerritories } from "../services/territory";
 import { syncRunOutbox, type SyncResult } from "../services/runOutbox";
 import { refreshStudyMode, restoreGhostHistory } from "../services/studyLog";
@@ -75,9 +73,8 @@ interface AuthContextType {
   /** True when the last profile load failed (offline, server down). AuthGate shows a retry screen while there is no profile. */
   profileFailed: boolean;
   logout: () => Promise<void>;
-  gainXP: (amount: number) => Promise<void>;
+  /** Re-reads the profile after the server paid a reward. */
   syncProgression: () => Promise<void>;
-  earnGems: (amount: number) => Promise<void>;
   /** Sends runs saved on this phone (services/runOutbox.ts). */
   syncRuns: () => Promise<SyncResult>;
 }
@@ -89,9 +86,7 @@ const AuthContext = createContext<AuthContextType>({
   reloadProfile: async () => {},
   profileFailed: false,
   logout: async () => {},
-  gainXP: async () => {},
   syncProgression: async () => {},
-  earnGems: async () => {},
   syncRuns: async () => ({ synced: 0, pending: 0 }),
 });
 
@@ -133,111 +128,26 @@ const mapRowToProfile = (row: any): UserProfile => ({
   createdAt: row.created_at,
 });
 
-// If accumulated XP has crossed the 1000 threshold, roll it into levels
-// and persist the correction. Returns true if a correction was applied.
-//
-// MUTEX: A module-level Set tracks which UIDs are currently being normalized.
-// Concurrent calls (e.g. gainXP + realtime subscription firing at the same time)
-// would both see xp >= 1000, both compute the same negative delta, and both apply
-// it — driving XP deep into negative territory. The mutex makes the second call
-// a no-op while the first is in flight.
-const normalizingUIDs = new Set<string>();
-
-const normalizeXP = async (uid: string, stats: any): Promise<boolean> => {
-  const XP_THRESHOLD = 1000;
-  const xp = Number(stats?.xp || 0);
-  if (xp < XP_THRESHOLD) return false;
-
-  // Skip if normalization is already running for this user
-  if (normalizingUIDs.has(uid)) return false;
-  normalizingUIDs.add(uid);
-
-  try {
-    // Re-read from DB right before writing so we always act on the latest value,
-    // not a potentially stale snapshot passed in via `stats`.
-    const fresh = await getProfile(uid);
-    const freshXP = Number(fresh?.stats?.xp || 0);
-    if (freshXP < XP_THRESHOLD) return false;
-
-    const levelUps = Math.floor(freshXP / XP_THRESHOLD);
-    // Atomic deltas rather than an absolute write: a concurrent XP award
-    // (e.g. QuestEngine.claimQuest) would otherwise be silently overwritten.
-    await incrementStats(uid, {
-      xp: -levelUps * XP_THRESHOLD,
-      level: levelUps,
-    });
-  } catch (e) {
-    console.warn("XP normalization failed (non-fatal):", e);
-  } finally {
-    normalizingUIDs.delete(uid);
-  }
-  return true;
-};
-
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<AppUser | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
 
   // QA M-11: Gemini calls follow the person's choice in Settings.
-  const aiConsent = profile?.settings?.ai_consent !== false;
+  // Only an explicit yes is consent (28_signup_consent.sql saves the sign-up answer).
+  const aiConsent = profile?.settings?.ai_consent === true;
   useEffect(() => {
     setAiConsent(aiConsent);
   }, [aiConsent]);
   const [loading, setLoading] = useState(true);
   const [profileFailed, setProfileFailed] = useState(false);
 
-  const gainXP = async (amount: number) => {
-    if (!user || !profile) return;
-
-    // Apply streak multiplier to the raw XP amount. Effective streak: a
-    // streak lost by missing a day must not keep boosting XP.
-    const streak = getEffectiveStreak(profile.stats);
-    // Guild Pioneer badge: +2% XP (services/buffs.ts).
-    const { xp_multiplier } = await getBuffs();
-    const boostedAmount =
-      amount > 0 ? Math.round(applyStreakMultiplier(amount, streak) * xp_multiplier) : 0;
-
-    try {
-      // Atomic add so a stale client value can never overwrite server state.
-      if (boostedAmount > 0) {
-        await incrementStats(user.uid, { xp: boostedAmount });
-      }
-      // normalizeXP re-reads from DB internally and is mutex-protected
-      // against concurrent calls from the realtime subscription.
-      await normalizeXP(user.uid, { xp: boostedAmount });
-      await reloadProfile();
-    } catch (error) {
-      console.error("XP Update Failed:", error);
-    }
-  };
-
-  /**
-   * Reconciles level/XP after a reward was granted server-side
-   * (e.g. QuestEngine.claimQuest) without re-awarding anything.
-   */
+  // Levels, XP and Gems are the server's (karela_award levels up in the same
+  // write), so the app only re-reads the profile after a reward.
   const syncProgression = async () => {
     if (!user) return;
-    try {
-      // Pass xp=1000 so normalizeXP passes the threshold guard and re-reads
-      // the real value from DB internally. The mutex prevents any race.
-      await normalizeXP(user.uid, { xp: 1000 });
-      await reloadProfile();
-    } catch (error) {
-      console.error("Progression Sync Failed:", error);
-    }
+    await reloadProfile();
   };
 
-  const earnGems = async (amount: number) => {
-    if (!user || !profile || amount <= 0) return;
-    try {
-      // Guild Century Walkers badge: +5% Gems (services/buffs.ts).
-      const { gem_multiplier } = await getBuffs();
-      await incrementStats(user.uid, { gems: Math.round(amount * gem_multiplier) });
-      await reloadProfile();
-    } catch (error) {
-      console.error("Gem Update Failed:", error);
-    }
-  };
 
   const loadProfile = async (uid: string) => {
     try {
@@ -266,8 +176,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setProfile(mapped);
       setProfileFailed(false);
 
-      // Missing stat fields patched above; normalization is handled by the
-      // realtime subscription callback to avoid double-firing on load.
     } catch (error) {
       console.error("Profile load failed:", error);
       setProfileFailed(true);
@@ -345,8 +253,6 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         unsubscribeProfile = subscribeToProfile(su.id, (row) => {
           const mapped = mapRowToProfile(row);
           setProfile(mapped);
-          // Correct XP overflow if a write pushed xp past the threshold
-          normalizeXP(su.id, mapped.stats);
         });
       } else {
         if (unsubscribeProfile) {
@@ -416,7 +322,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, reloadProfile, profileFailed, logout, gainXP, syncProgression, earnGems, syncRuns }}
+      value={{ user, profile, loading, reloadProfile, profileFailed, logout, syncProgression, syncRuns }}
     >
       {children}
     </AuthContext.Provider>
