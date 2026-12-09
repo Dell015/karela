@@ -297,7 +297,7 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Squad leader: Settings > Open to new members, area "Caritan". Second account (no squad): Squad > Find a squad, search "carit", Ask to join; leader accepts.
 - [ ] Leader: Cleanups > Plan a cleanup at a verified hazard tomorrow 6 AM. Second account nearby: it shows, "I'm going" makes it 2 going. Leader cancels: it's gone for both.
 
-**QA fixes 2026-12-10** *(needs 27 and 28 applied)*
+**QA fixes 2026-12-10** *(27 and 28 applied 2026-12-10)*
 - [ ] Tap a verified hazard far away, then "Still there": "Get within 50 m" shows. Walk to it and tap again: it counts. Tap again: "already confirmed today".
 - [ ] Sign up with the Gemini box unticked: Settings shows Ani off and she uses ready-made quests. Sign up ticked: Ani is on.
 - [ ] Sign up with age 17: the form stops you.
