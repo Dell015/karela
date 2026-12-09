@@ -37,6 +37,7 @@ import {
   describeConsensus,
   getNearbyNodes,
   getNodeReportCount,
+  reconfirmMessage,
   reconfirmNode,
   type SubmitReportResult,
 } from "@/services/engines/CivicEngine";
@@ -81,13 +82,22 @@ import {
 const androidStrokeColors = (points: number, color: string) =>
   Platform.OS === "android" ? Array.from({ length: points }, () => color) : undefined;
 
+/** The drawn trail skips points closer than this to the last drawn one (QA M2). */
+const TRAIL_STEP_M = 4;
+/** Flat-earth distance: exact enough at a few metres, and cheap per GPS fix. */
+const roughMeters = (p: { latitude: number; longitude: number }, q: { latitude: number; longitude: number }) => {
+  const dy = (q.latitude - p.latitude) * 111195;
+  const dx = (q.longitude - p.longitude) * 111195 * Math.cos((p.latitude * Math.PI) / 180);
+  return Math.sqrt(dx * dx + dy * dy);
+};
+
 /** Civic nodes are refetched after this much movement or time (QA M-4). */
 const NODE_REFETCH_M = 200;
 const NODE_REFETCH_MS = 60_000;
 
 export default function MapScreen() {
   const router = useRouter();
-  const { user, earnGems, gainXP, reloadProfile } = useAuth();
+  const { user, reloadProfile } = useAuth();
   const mapRef = useRef<MapView>(null);
   const [hasZoomed, setHasZoomed] = useState(false);
   const [mapHeading, setMapHeading] = useState(0);
@@ -199,9 +209,13 @@ export default function MapScreen() {
     [buffs.trail]
   );
   // Group the trail into stretches of one colour, so a long run draws a few
-  // lines instead of one native Polyline per GPS point (QA M-5).
+  // lines instead of one native Polyline per GPS point (QA M-5). Points
+  // closer than TRAIL_STEP_M to the last drawn one are skipped (QA M2): an
+  // hour's run is ~3,600 fixes but looks the same with a few hundred. Only
+  // the drawing is thinned; the saved run keeps every fix.
   const trailSegments = useMemo(() => {
     const segs: { start: number; color: string; coords: { latitude: number; longitude: number }[] }[] = [];
+    let prev: (typeof path)[number] | undefined;
     for (let i = 1; i < path.length; i++) {
       const a = path[i - 1];
       const b = path[i];
@@ -210,11 +224,14 @@ export default function MapScreen() {
         ? KARELA.color.danger
         : trailColors[Math.min(trailColors.length - 1, Math.floor((i * trailColors.length) / path.length))];
       const last = segs[segs.length - 1];
-      if (last && last.color === color && last.coords[last.coords.length - 1] === a) {
-        last.coords.push(b);
+      if (last && last.color === color && prev === a) {
+        const tail = last.coords[last.coords.length - 1];
+        const isEnd = i === path.length - 1;
+        if (isEnd || roughMeters(tail, b) >= TRAIL_STEP_M) last.coords.push(b);
       } else {
         segs.push({ start: i, color, coords: [a, b] });
       }
+      prev = b;
     }
     return segs;
   }, [path, trailColors]);
@@ -709,29 +726,24 @@ export default function MapScreen() {
                   : `${progress}\nYou'll earn XP and Gems once 2 other runners confirm it.`;
       Alert.alert(title, body);
     } else if (result.success) {
-      // With supabase/15_server_rewards.sql the server has paid already
-      // (result.reward); before it, the phone pays the same amounts.
+      // The server has already paid (15_server_rewards.sql); the phone
+      // only shows it. The app can't add XP or Gems itself.
       const boost = civicXpMultiplier(buffs);
       const boostLine = boost > 1 ? "\nBayanihan Boost: +25% XP" : "";
-      const pay = async (xp: number, gems: number) => {
-        if (result.reward) {
-          await reloadProfile();
-          return result.reward;
-        }
-        await gainXP(Math.round(xp * boost));
-        await earnGems(gems);
-        return { xp, gems };
+      const pay = async () => {
+        await reloadProfile();
+        return result.reward ?? { xp: 0, gems: 0 };
       };
       if (result.consensus_reached) {
         // Node verified — full reward
-        const paid = await pay(200, 20);
+        const paid = await pay();
         Alert.alert(
           "Report verified",
           `Neighbours confirmed this issue.\n+${paid.xp} XP, +${paid.gems} Gems${boostLine}`,
         );
       } else {
         // Report submitted — small reward
-        const paid = await pay(50, 5);
+        const paid = await pay();
         const count = result.node_id ? await getNodeReportCount(result.node_id) : null;
         const progress =
           count != null
@@ -765,16 +777,16 @@ export default function MapScreen() {
   const confirmPassing = (nodeId: string) => {
     answerQuest(nodeId);
     if (user) {
-      reconfirmNode(nodeId, user.uid).catch((e) => console.warn("Still there not sent:", e));
+      reconfirmNode(nodeId, user.uid, currentLocation).catch(() => {});
     }
   };
 
   const handleReconfirm = async (nodeId: string) => {
     if (!user) return;
-    const success = await reconfirmNode(nodeId, user.uid);
-    if (success) {
-      Alert.alert("Thanks for checking", "You confirmed it's still there, so it stays on the map longer.");
-    }
+    const result = await reconfirmNode(nodeId, user.uid, currentLocation);
+    const problem = reconfirmMessage(result);
+    if (problem) Alert.alert("Not confirmed", problem);
+    else Alert.alert("Thanks for checking", "You confirmed it's still there, so it stays on the map longer.");
   };
 
   // --- CAMERA AUTO-FOLLOW ---
