@@ -25,6 +25,8 @@ import { Screen } from "@/components/ui/Screen";
 import { HoldButton } from "@/components/motion/HoldButton";
 import { Countdown } from "@/components/run/Countdown";
 import { NodeDetailModal } from "@/components/NodeDetailModal";
+import { CivicQuestCard } from "@/components/run/CivicQuestCard";
+import { nextQuestOffer, passingQuest } from "@/services/civicQuests";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
 import { useRouteBuilder } from "@/hooks/useRouteBuilder";
@@ -36,9 +38,9 @@ import {
   getNearbyNodes,
   getNodeReportCount,
   reconfirmNode,
-  submitCivicReport,
-  uploadCivicPhoto
+  type SubmitReportResult,
 } from "@/services/engines/CivicEngine";
+import { saveReport, sendReport } from "@/services/civicOutbox";
 import { getGhost, loadModel, type GhostResult } from "@/services/engines/GhostModelManager";
 import {
   getResonanceState,
@@ -115,6 +117,10 @@ export default function MapScreen() {
   const [nearbyNodes, setNearbyNodes] = useState<CivicNode[]>([]);
   const [resonance, setResonance] = useState<ResonanceState | null>(null);
   const [selectedNode, setSelectedNode] = useState<CivicNode | null>(null);
+  // Civic Quests: hazards offered and accepted or declined (any time), and
+  // "Still there?" answered (this run).
+  const [questDecided, setQuestDecided] = useState<Set<string>>(() => new Set());
+  const [questAnswered, setQuestAnswered] = useState<Set<string>>(() => new Set());
 
   // --- HOOKS ---
   const {
@@ -319,6 +325,7 @@ export default function MapScreen() {
     }
     sectorsCrossedRef.current = 0;
     sectorsWonRef.current = 0;
+    setQuestAnswered(new Set());
     startedAtRef.current = Date.now();
     setPath([]);
     setIsRacing(true);
@@ -651,24 +658,33 @@ export default function MapScreen() {
   }, [fetchNodesIfDue]);
 
   // --- CIVIC REPORT HANDLER ---
+  // Every report is saved on the phone first, then sent (services/civicOutbox.ts).
+  // Offline, it waits and goes later with the time the photo was taken.
   const handleCivicReport = async (category: CivicCategory, photoUri: string) => {
     if (!user || !currentLocation) return;
-
-    // Upload the captured photo to Supabase Storage first
-    const photoUrl = await uploadCivicPhoto(user.uid, photoUri);
-    // QA M-10: a report without its photo can't be checked by neighbours,
-    // so stop here. CivicHUD catches this and says "Report not sent".
-    if (!photoUrl) throw new Error("Photo upload failed");
-
-    const result = await submitCivicReport(
-      user.uid,
-      currentLocation.latitude,
-      currentLocation.longitude,
+    const saved = await saveReport(user.uid, {
+      latitude: currentLocation.latitude,
+      longitude: currentLocation.longitude,
       category,
-      photoUrl ?? undefined,
-      compassHeading
-    );
+      heading: compassHeading,
+      photoUri,
+    });
+    const outcome = await sendReport(saved);
+    if (outcome.status === "waiting") {
+      Alert.alert(
+        "Report saved on your phone",
+        "There's no connection right now. Karela will send it, with the time you took the photo, the next time you're online. Send it within 3 days so it still counts.",
+      );
+      return;
+    }
+    if (outcome.status === "refused") {
+      Alert.alert("Report not sent", outcome.message);
+      return;
+    }
+    await showReportResult(outcome.result, category);
+  };
 
+  const showReportResult = async (result: SubmitReportResult, category: CivicCategory) => {
     if (result.success && result.reward?.note) {
       // supabase/18_civic_anti_farming.sql: the server pays only once a
       // report is verified by independent people, and never for trash.
@@ -729,6 +745,30 @@ export default function MapScreen() {
   };
 
   // --- NODE RECONFIRMATION ---
+  // --- CIVIC QUESTS (services/civicQuests.ts) ---
+  // Verified hazards along the route are offered as checkpoints; passing one
+  // asks "Still there?". Both are one small card with Skip, never a pop-up.
+  const questOffer = useMemo(
+    () => (placing ? null : nextQuestOffer(nearbyNodes, currentLocation, checkpoints.length ? plannedPath : [], questDecided)),
+    [placing, nearbyNodes, currentLocation, checkpoints.length, plannedPath, questDecided],
+  );
+  const questCheck = useMemo(
+    () => (isRacing && !placing ? passingQuest(nearbyNodes, currentLocation, questAnswered) : null),
+    [isRacing, placing, nearbyNodes, currentLocation, questAnswered],
+  );
+  const decideQuest = (id: string) => setQuestDecided((s) => new Set(s).add(id));
+  const answerQuest = (id: string) => setQuestAnswered((s) => new Set(s).add(id));
+  const acceptQuest = (node: { id: string; latitude: number; longitude: number }) => {
+    decideQuest(node.id);
+    addCheckpoint({ latitude: node.latitude, longitude: node.longitude }, currentLocation);
+  };
+  const confirmPassing = (nodeId: string) => {
+    answerQuest(nodeId);
+    if (user) {
+      reconfirmNode(nodeId, user.uid).catch((e) => console.warn("Still there not sent:", e));
+    }
+  };
+
   const handleReconfirm = async (nodeId: string) => {
     if (!user) return;
     const success = await reconfirmNode(nodeId, user.uid);
@@ -1096,12 +1136,26 @@ export default function MapScreen() {
         </View>
       )}
 
+      {/* CIVIC QUEST CARD: "Still there?" while passing one, else an offer */}
+      {!selectedNode && (questCheck || questOffer) && (
+        <CivicQuestCard
+          key={(questCheck ?? questOffer)!.id + (questCheck ? "-check" : "-offer")}
+          kind={questCheck ? "check" : "offer"}
+          category={(questCheck ?? questOffer)!.category}
+          meters={(questCheck ?? questOffer)!.meters}
+          bottom={isRacing ? 230 : 330}
+          onYes={() => (questCheck ? confirmPassing(questCheck.id) : acceptQuest(questOffer!))}
+          onSkip={() => (questCheck ? answerQuest(questCheck.id) : decideQuest(questOffer!.id))}
+        />
+      )}
+
       {/* NODE DETAIL MODAL */}
       <NodeDetailModal
         visible={!!selectedNode}
         node={selectedNode}
         onClose={() => setSelectedNode(null)}
         onReconfirm={handleReconfirm}
+        onAddToRoute={(n) => acceptQuest(n)}
       />
 
       {/* PLACEMENT INDICATOR: the flag's pole tip marks the exact spot */}
