@@ -130,7 +130,6 @@ export const restoreGhostHistory = async () => {
       );
       n++;
     }
-    if (n) console.log(`Ghost history restored: ${n} runs from the server.`);
   } catch (e) {
     if (!notSetUp(e)) console.warn("Ghost history not restored:", e);
   }

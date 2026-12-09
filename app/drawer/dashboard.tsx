@@ -169,7 +169,6 @@ export default function Dashboard() {
       if (lastDaily === today || questGenAttempted.current) return;
 
       questGenAttempted.current = true; // Mark as attempted (even if it fails)
-      console.log("Dashboard: New day detected. Initializing Quest Engine...");
 
       try {
         const result = await QuestEngine.generateQuests({
@@ -181,9 +180,6 @@ export default function Dashboard() {
 
         if (result.errors.length > 0) {
           console.warn("Quest Engine errors:", result.errors);
-        }
-        if (result.generated.length > 0) {
-          console.log("Quest Engine generated:", result.generated);
         }
       } catch (error) {
         console.error("Quest Engine Error:", error);

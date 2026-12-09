@@ -16,7 +16,6 @@ export const generateAndSaveRunSummary = async (uid: string, runData: any) => {
     });
 
     if (error) throw error;
-    console.log("AI DNA Summary archived successfully.");
   } catch (e) {
     console.error("Failed to generate AI DNA:", e);
   }

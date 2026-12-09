@@ -56,7 +56,6 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
         // Check if user is within the proximity of the flag
         if (latDiff < CHECKPOINT_PROXIMITY && lonDiff < CHECKPOINT_PROXIMITY) {
           hasChanged = true;
-          console.log(`[QuestEngine] Popped Checkpoint: ${cp.id}`);
           return { ...cp, isReached: true };
         }
         return cp;

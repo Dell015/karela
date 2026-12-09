@@ -15,7 +15,6 @@ export const trackerService = {
     const result = await saveGhostRun(distance, duration, path);
 
     if (result) {
-      console.log(`[Tracker] Run Analyzed & Saved: ${result.avgSpeed} km/h`);
       return {
         avgSpeed: result.avgSpeed,
         distance: result.distance,
