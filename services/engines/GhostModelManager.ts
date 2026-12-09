@@ -56,6 +56,14 @@ const MODEL_VERSION = 2;
 // DATA ACCESS
 // ============================================================
 
+/** ghost_runs and ghost_model rows as SQLite returns them. */
+type GhostRunRow = { id: number; date: number; distance: number; duration: number; avg_speed: number; path_data: string };
+type ModelRow = {
+  p_baseline: number; lambda: number; t_fatigue: number; confidence: number;
+  last_updated: number; run_count: number; model_version: number | null;
+  cal_baseline: number | null; cal_lambda: number | null; cal_fatigue: number | null;
+};
+
 /**
  * Loads all historical runs from the last 4 weeks.
  */
@@ -68,7 +76,7 @@ export const getRecentRuns = (): HistoricalRun[] => {
      WHERE date >= ? AND path_data IS NOT NULL
      ORDER BY date DESC`,
     [fourWeeksAgo]
-  ) as any[];
+  ) as GhostRunRow[];
 
   return rows.map((r) => ({
     id: r.id,
@@ -88,7 +96,7 @@ export const loadModel = (): DecayModel | null => {
 
   const row = db.getFirstSync(
     `SELECT * FROM ghost_model WHERE id = 1`
-  ) as any;
+  ) as ModelRow | null;
 
   if (!row || !row.p_baseline) return null;
   // A model saved with λ per second would be read as per minute: rebuild it.

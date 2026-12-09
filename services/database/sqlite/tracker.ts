@@ -7,7 +7,7 @@ export const trackerService = {
   saveRunAndAnalyze: async (
     distance: number,
     duration: number,
-    path: any[],
+    path: { latitude: number; longitude: number; timestamp?: number }[],
   ) => {
     if (!path || path.length === 0) return null;
 

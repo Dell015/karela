@@ -10,7 +10,7 @@ export const calculateStreak = (): number => {
   const rows = db.getAllSync(`
     SELECT date FROM ghost_runs 
     ORDER BY date DESC
-  `) as any[];
+  `) as { date: number }[];
 
   if (rows.length === 0) return 0;
 
