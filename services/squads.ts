@@ -88,6 +88,29 @@ export const updateSquad = (name: string | null, membersCanInvite: boolean | nul
   callRpc<SquadState>("update_squad", { p_name: name, p_members_can_invite: membersCanInvite });
 export const newSquadCode = () => callRpc<SquadState>("new_squad_code");
 export const disbandSquad = () => callRpc<SquadState>("disband_squad");
+/** Discover a Group: open squads with room (26_groups_and_cleanups.sql). */
+export interface OpenSquad {
+  id: string;
+  name: string;
+  area: string | null;
+  members: number;
+  max_members: number;
+  xp: number;
+}
+
+export interface SquadListing {
+  is_open: boolean;
+  area: string | null;
+}
+
+export const listOpenSquads = (search: string) =>
+  callRpc<OpenSquad[]>("list_open_squads", { p_search: search.trim() || null });
+/** Same request as joining with a code: the leader still lets you in. */
+export const requestJoinOpenSquad = (squadId: string) =>
+  callRpc<SquadState>("request_join_open_squad", { p_squad: squadId });
+export const getMySquadListing = () => callRpc<SquadListing | null>("get_my_squad_listing");
+export const setSquadListing = (open: boolean, area: string) =>
+  callRpc<SquadListing>("set_squad_listing", { p_open: open, p_area: area.trim() || null });
 export const contributeShield = (targetId: string, gems: number) =>
   callRpc<SquadState>("contribute_shield", { p_target: targetId, p_gems: gems });
 
