@@ -165,7 +165,7 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 ### 5.3 New this round
 
 **N1. Squad and guild changes don't notify anyone.** Join requests, accepted requests, shields and applications only show when the screen is opened. *Fix:* push notifications (needs a push service and the notification plan in the spec).
-**N2. Squad leadership can change hands without limit. (Decided 2026-12-10, needs `31_`)** Once every 7 days, like renaming. A leader leaving still hands over automatically, and that starts the 7 days too.
+**N2. Squad leadership can change hands without limit. (Fixed 2026-12-10, `31_`)** Once every 7 days, like renaming. A leader leaving still hands over automatically, and that starts the 7 days too.
 **N3. No landmarks yet (Fixed)** Ugac Sur, Ugac Norte and Buntun (given by the owner 2026-10-09) are in the live database. Add more in `supabase/landmarks_tuguegarao.sql`.
 **N4. Seasonal Gem cap not built** (spec: Gems above 500 at season end become Legacy Tokens). Needs a season length decision.
 **N5. Squad Vision (opt-in live squad locations) not built.** Must stay opt-in and off by default.
@@ -313,7 +313,7 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] `eas build --profile development --platform android` finishes and the app opens past the splash screen (H8).
 - [ ] Run 1 km with motion access on, then open Progress > Today: "Steps" (no "est.") shows close to what the phone's own step count says (M6).
 - [ ] Settings > Lighter Karela on: Home shows Ani's picture, not the 3D model. Home's map shows your dot (M2).
-- [ ] Squad leader hands over leadership; the new leader can't hand it back the same day (N2, needs 31).
+- [ ] Squad leader hands over leadership; the new leader can't hand it back the same day (N2).
 
 **Run tracking** *(still expected to fail)*
 - [ ] Ride a bike at 20 km/h: counted as running? *(H4)*
