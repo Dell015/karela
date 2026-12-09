@@ -1,10 +1,10 @@
-import { summarizeRunForAI } from "../../ai/aiService";
+import { summarizeRunForAI, type RunForAI } from "../../ai/aiService";
 import { supabase } from "./config";
 
 /**
  * Generates an AI run summary (Gemini) and stores it in run_summaries.
  */
-export const generateAndSaveRunSummary = async (uid: string, runData: any) => {
+export const generateAndSaveRunSummary = async (uid: string, runData: RunForAI) => {
   try {
     const aiSummary = await summarizeRunForAI(runData);
 

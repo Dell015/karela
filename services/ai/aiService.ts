@@ -23,7 +23,10 @@ export const setAiConsent = (on: boolean) => {
 };
 export const aiAllowed = () => aiConsent;
 
-export const summarizeRunForAI = async (runData: any) => {
+/** What Ani's run recap reads. */
+export type RunForAI = { distance: number; avgSpeed: number; duration?: number; pace?: number; sectors?: unknown[] };
+
+export const summarizeRunForAI = async (runData: RunForAI) => {
   if (!aiConsent) return "Run saved.";
   try {
     return await askAni({ task: "summary", distance: runData.distance, avgSpeed: runData.avgSpeed });
@@ -42,12 +45,12 @@ const FALLBACK_QUEST = () => ({
   rewardXP: 50,
 });
 
-export const generateAniQuest = async (_userProfile: unknown, runHistory: any[] = []) => {
+export const generateAniQuest = async (_userProfile: unknown, runHistory: { distance?: number }[] = []) => {
   if (!aiConsent) return FALLBACK_QUEST();
   try {
     // The server reads level, weight, age and notes from the profile.
     const avgDistance = runHistory.length
-      ? Math.round(runHistory.reduce((a: number, r: any) => a + (r.distance || 2000), 0) / runHistory.length)
+      ? Math.round(runHistory.reduce((a, r) => a + (r.distance || 2000), 0) / runHistory.length)
       : null;
     const text = await askAni({ task: "quest", avgDistance });
     const cleanJson = text.replace(/```json|```/g, "").trim();

@@ -39,13 +39,13 @@ const MAX_TURN_CHARS = 400;
 export default function AiCoach() {
   const router = useRouter();
   const { user } = useAuth();
-  const [userProfile, setUserProfile] = useState<any>(null);
+  const [userProfile, setUserProfile] = useState<{ displayName: string | null; stats: Record<string, unknown> | null } | null>(null);
   const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
 
   const [inputText, setInputText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isTyping, setIsTyping] = useState(false);
-  const [recentMemories, setRecentMemories] = useState<any[]>([]);
+  const [recentMemories, setRecentMemories] = useState<{ summary: string; date: string }[]>([]);
 
   // 3. FETCH RECENT SUMMARIES (The Context)
   useEffect(() => {
