@@ -1,6 +1,6 @@
-// src/utils/geoUtils.ts
+/** The one distance function: every other file uses calculateDistance (QA L3). */
 
-import { MapCoordinate } from "@/services/tracker/routingService";
+import type { MapCoordinate } from "@/services/tracker/routingService";
 
 /**
  * Calculates the distance between two GPS coordinates using the Haversine formula.

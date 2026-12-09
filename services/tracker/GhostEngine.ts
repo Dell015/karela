@@ -1,5 +1,6 @@
 import { ghostDistanceAt, type DecayModel, type HistoricalRun } from '../engines/AdaptiveGhostEngine';
 import { pathDistance, type TrackPoint } from '../runMath';
+import { calculateDistance } from './geoUtils';
 
 export type Coordinate = { latitude: number; longitude: number };
 export type DistanceSample = { seconds: number; meters: number };
@@ -13,12 +14,8 @@ export const ANI_PACER_SPEED_MPS = 1.4;
 // Buffer for GPS drift around a flag path; verify this tolerance on a phone.
 export const GHOST_PATH_TOLERANCE_M = 35;
 
-export const metersBetween = (a: Coordinate, b: Coordinate) => {
-  const rad = Math.PI / 180;
-  const h = Math.sin((b.latitude - a.latitude) * rad / 2) ** 2
-    + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin((b.longitude - a.longitude) * rad / 2) ** 2;
-  return 12742000 * Math.atan2(Math.sqrt(h), Math.sqrt(Math.max(0, 1 - h)));
-};
+/** Haversine metres (services/tracker/geoUtils.ts). */
+export const metersBetween = (a: Coordinate, b: Coordinate) => calculateDistance(a, b);
 const validPoint = (p: Coordinate) => p && Number.isFinite(p.latitude) && Number.isFinite(p.longitude)
   && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180;
 const interpolate = (a: Coordinate, b: Coordinate, ratio: number): Coordinate => ({
