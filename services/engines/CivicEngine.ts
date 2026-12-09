@@ -23,6 +23,7 @@
  */
 
 import { decode } from "base64-arraybuffer";
+import type { IoniconName } from "../iconName";
 import { isTransientNetworkError, logRequestError } from "../networkErrors";
 import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../database/supabase/config";
@@ -42,7 +43,7 @@ export type NodeStatus = "pending" | "verified" | "aging" | "expired";
 
 export interface CivicNode {
   id: string;
-  location: any; // PostGIS GEOGRAPHY
+  location: unknown; // PostGIS GEOGRAPHY; read latitude/longitude instead
   latitude: number;
   longitude: number;
   category: CivicCategory;
@@ -99,7 +100,7 @@ export interface SubmitReportResult {
 
 // Labels match the landing page's report screen. The ids are stored in the
 // database, so never rename an id, only its label.
-export const CIVIC_CATEGORIES: { id: CivicCategory; label: string; icon: string }[] = [
+export const CIVIC_CATEGORIES: { id: CivicCategory; label: string; icon: IoniconName }[] = [
   { id: "trash", label: "Trash", icon: "trash-outline" },
   { id: "flooding", label: "Flooding", icon: "water-outline" },
   { id: "drain_blockage", label: "Drain blockage", icon: "warning-outline" },
@@ -228,7 +229,7 @@ export const getNearbyNodes = async (
   }
 
   // RPC returns latitude/longitude as plain floats (via ST_Y/ST_X)
-  return (data || []).map((node: any) => ({
+  return ((data || []) as (Omit<CivicNode, "latitude" | "longitude"> & { latitude: number | string; longitude: number | string })[]).map((node) => ({
     ...node,
     latitude: Number(node.latitude),
     longitude: Number(node.longitude),

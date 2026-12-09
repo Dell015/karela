@@ -67,14 +67,15 @@ const KEY = "karela.localSettings.v1";
 let cache: LocalSettings | null = null;
 const listeners = new Set<(s: LocalSettings) => void>();
 
-const sanitize = (raw: any): LocalSettings => {
-  const s = { ...DEFAULT_LOCAL_SETTINGS, ...(raw || {}) };
+const sanitize = (raw: unknown): LocalSettings => {
+  // Whatever was stored, keep only what makes sense (an old app may have saved less).
+  const s = { ...DEFAULT_LOCAL_SETTINGS, ...(raw && typeof raw === "object" ? (raw as Partial<LocalSettings>) : {}) };
   if (!REMINDER_HOURS.includes(s.reminderHour)) s.reminderHour = DEFAULT_LOCAL_SETTINGS.reminderHour;
   if (!["none", "adaptive", "static"].includes(s.studyGroup)) s.studyGroup = "none";
   s.inStudy = s.inStudy === true;
   s.privacyZones = Array.isArray(s.privacyZones)
     ? s.privacyZones
-        .filter((z: any) => Number.isFinite(z?.latitude) && Number.isFinite(z?.longitude))
+        .filter((z) => Number.isFinite(z?.latitude) && Number.isFinite(z?.longitude))
         .slice(0, MAX_PRIVACY_ZONES)
     : [];
   return s;

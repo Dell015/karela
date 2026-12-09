@@ -30,7 +30,8 @@ const SLIDES = [
   { id: "6", title: "Ready to\nrun?", description: "Allow location so Karela can track your runs.", image: require("@/assets/images/Onboarding/slide6.png") },
 ];
 
-type Viewable = { viewableItems: { index: number | null }[]; changed?: unknown };
+/** What FlatList passes to onViewableItemsChanged. */
+type Viewable = Parameters<NonNullable<React.ComponentProps<typeof FlatList>["onViewableItemsChanged"]>>[0];
 
 /** One page dot: stretches into a pill as its slide comes into view. Transform only. */
 const Dot = ({ i, x, width }: { i: number; x: SharedValue<number>; width: number }) => {
@@ -87,7 +88,7 @@ export default function Index() {
         showsHorizontalScrollIndicator={false}
         onScroll={onScroll}
         scrollEventThrottle={16}
-        onViewableItemsChanged={viewableItemsChanged as any}
+        onViewableItemsChanged={viewableItemsChanged}
         viewabilityConfig={{ viewAreaCoveragePercentThreshold: 50 }}
         keyExtractor={(item) => item.id}
         style={{ flex: 1 }}
