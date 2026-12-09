@@ -1,3 +1,5 @@
+import { calculateDistance } from "../tracker/geoUtils";
+
 /**
  * ============================================================
  * ADAPTIVE GHOST ENGINE — Karela Running Engine Core
@@ -121,7 +123,7 @@ export const segmentRun = (waypoints: RunWaypoint[]): PaceSegment[] => {
     const prev = waypoints[i - 1];
     const curr = waypoints[i];
     const elapsedS = (curr.timestamp - startTime) / 1000;
-    const dist = haversine(prev, curr);
+    const dist = calculateDistance(prev, curr);
 
     // Which segment does this point belong to?
     const expectedSeg = Math.floor(elapsedS / SEGMENT_DURATION_S);
@@ -458,22 +460,3 @@ export const calibrateModel = (
 // UTILITIES
 // ============================================================
 
-/**
- * Haversine distance between two points (meters).
- */
-const haversine = (
-  p1: { latitude: number; longitude: number },
-  p2: { latitude: number; longitude: number }
-): number => {
-  const R = 6371000;
-  const dLat = ((p2.latitude - p1.latitude) * Math.PI) / 180;
-  const dLon = ((p2.longitude - p1.longitude) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((p1.latitude * Math.PI) / 180) *
-      Math.cos((p2.latitude * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};

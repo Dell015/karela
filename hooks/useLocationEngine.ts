@@ -7,6 +7,7 @@ import {
   takeBackgroundPoints,
 } from "@/services/backgroundRun";
 import { startGhostClock, type Coordinate, type GhostMapContext, type GhostTarget } from "@/services/tracker/GhostEngine";
+import { calculateDistance } from "@/services/tracker/geoUtils";
 import { GpsKalmanFilter } from "@/services/tracker/GpsKalmanFilter";
 import { judgeStretch, MOTION_WINDOW_MS, trimWindow, type Fix as MotionFix, type StepSample } from "@/services/tracker/motionCheck";
 import * as Location from "expo-location";
@@ -15,22 +16,6 @@ import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useMotionShield } from "./useMotionShield";
 
-const getDistance = (
-  p1: { latitude: number; longitude: number },
-  p2: { latitude: number; longitude: number },
-) => {
-  const R = 6371000;
-  const dLat = ((p2.latitude - p1.latitude) * Math.PI) / 180;
-  const dLon = ((p2.longitude - p1.longitude) * Math.PI) / 180;
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((p1.latitude * Math.PI) / 180) *
-      Math.cos((p2.latitude * Math.PI) / 180) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-  return R * c;
-};
 
 /**
  * @param getElapsedMs race time without pauses (from the Run screen's clock),
@@ -123,7 +108,7 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
       return { ...point, isVehicle };
     }
 
-    const distanceMoved = getDistance(last, point);
+    const distanceMoved = calculateDistance(last, point);
     const dtSeconds = Math.max(0.001, (point.timestamp - last.timestamp) / 1000);
     const impliedSpeed = distanceMoved / dtSeconds; // m/s
 
