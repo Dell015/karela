@@ -30,7 +30,12 @@ import {
   shouldAssignOnboardingQuest,
 } from "../onboarding";
 import { getEffectiveStreak } from "../streakService";
-import { DecayModel, predictPace } from "./AdaptiveGhostEngine";
+import { DecayModel, HistoricalRun, predictPace } from "./AdaptiveGhostEngine";
+import type { UserProfile } from "@/context/AuthContext";
+
+/** The profile stats quest code reads; any of them can be missing on an old profile. */
+export type QuestStats = Partial<UserProfile["stats"]> | null | undefined;
+import { messageOf } from "@/services/errorInfo";
 
 // ============================================================
 // TYPES
@@ -61,9 +66,9 @@ export interface GenerationResult {
 
 export interface QuestEngineConfig {
   userId: string;
-  stats: any;
+  stats: QuestStats;
   decayModel?: DecayModel | null;
-  runHistory?: any[];
+  runHistory?: HistoricalRun[];
   teamMembers?: string[];  // For team quest generation (future)
 }
 
@@ -353,8 +358,8 @@ export const QuestEngine = {
           result.generated.push("onboarding_quest");
           return result; // During onboarding, only assign onboarding quests
         }
-      } catch (err: any) {
-        result.errors.push(`Onboarding: ${err.message}`);
+      } catch (err) {
+        result.errors.push(`Onboarding: ${messageOf(err)}`);
       }
     }
 
@@ -372,8 +377,8 @@ export const QuestEngine = {
         // Only advance the marker on success — otherwise a transient failure
         // would leave the user with no daily quests until tomorrow.
         await setStats(userId, { last_daily_reset: todayKey });
-      } catch (err: any) {
-        result.errors.push(`Daily: ${err.message}`);
+      } catch (err) {
+        result.errors.push(`Daily: ${messageOf(err)}`);
       }
     } else {
       result.skipped.push("Daily already generated");
@@ -385,8 +390,8 @@ export const QuestEngine = {
         await QuestEngine.generateWeeklyQuests(userId, level, streak, decayModel);
         result.generated.push("weekly_quests");
         await setStats(userId, { last_weekly_reset: weekKey });
-      } catch (err: any) {
-        result.errors.push(`Weekly: ${err.message}`);
+      } catch (err) {
+        result.errors.push(`Weekly: ${messageOf(err)}`);
       }
     } else {
       result.skipped.push("Weekly already generated");
@@ -398,8 +403,8 @@ export const QuestEngine = {
         await QuestEngine.generateMonthlyQuests(userId, level, streak, decayModel);
         result.generated.push("monthly_quests");
         await setStats(userId, { last_monthly_reset: monthKey });
-      } catch (err: any) {
-        result.errors.push(`Monthly: ${err.message}`);
+      } catch (err) {
+        result.errors.push(`Monthly: ${messageOf(err)}`);
       }
     } else {
       result.skipped.push("Monthly already generated");
@@ -411,8 +416,8 @@ export const QuestEngine = {
       if (expired > 0) {
         result.generated.push(`expired_${expired}_quests`);
       }
-    } catch (err: any) {
-      result.errors.push(`Expiration: ${err.message}`);
+    } catch (err) {
+      result.errors.push(`Expiration: ${messageOf(err)}`);
     }
 
     return result;
@@ -428,8 +433,8 @@ export const QuestEngine = {
     level: number,
     streak: number,
     decayModel?: DecayModel | null,
-    runHistory?: any[],
-    stats?: any
+    runHistory?: HistoricalRun[],
+    stats?: QuestStats
   ): Promise<void> => {
     const todayKey = getDayKey(new Date());
 
@@ -565,7 +570,7 @@ export const QuestEngine = {
 
     for (const mission of activeMissions) {
       // A first-week quest stays until it's done; it carries over day to day.
-      if ((mission as any).onboarding_day) continue;
+      if (mission.onboarding_day) continue;
       const createdAt = new Date(mission.created_at).getTime();
       const frequency = (mission.frequency as QuestFrequency) || "daily";
       const maxAgeMs = EXPIRATION_HOURS[frequency] * 60 * 60 * 1000;

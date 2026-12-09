@@ -16,6 +16,8 @@ export interface MissionRow {
   created_at: string;
   /** Speed quests: the pace a run must reach to count. */
   target_speed_kmh?: number | null;
+  /** First-week quest day (15_). */
+  onboarding_day?: number | null;
 }
 
 /**

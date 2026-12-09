@@ -23,6 +23,8 @@
 import { dayKey } from "./calendarData";
 import { addMission, getMissions } from "./database/supabase/missions";
 import { setStats } from "./database/supabase/profiles";
+import { codeOf } from "@/services/errorInfo";
+import type { QuestStats } from "./engines/QuestEngine";
 
 export interface OnboardingDay {
   day: number;
@@ -110,7 +112,7 @@ export const ONBOARDING_ARC: OnboardingDay[] = [
  * Determines which onboarding day the user is on.
  * Returns null if they've completed the full arc.
  */
-export const getOnboardingDay = (stats: any): number | null => {
+export const getOnboardingDay = (stats: QuestStats): number | null => {
   const completedDays = Number(stats?.onboarding_day_completed || 0);
   if (completedDays >= 7) return null; // Arc complete
   return completedDays + 1;
@@ -120,7 +122,7 @@ export const getOnboardingDay = (stats: any): number | null => {
  * Checks if today's onboarding quest needs to be assigned.
  * Should be called on dashboard load.
  */
-export const shouldAssignOnboardingQuest = (stats: any): boolean => {
+export const shouldAssignOnboardingQuest = (stats: QuestStats): boolean => {
   const day = getOnboardingDay(stats);
   if (day === null) return false;
 
@@ -133,7 +135,7 @@ export const shouldAssignOnboardingQuest = (stats: any): boolean => {
  * Assigns the next onboarding quest for the user.
  * Call this from the dashboard's daily reset logic.
  */
-export const assignOnboardingQuest = async (userId: string, stats: any): Promise<boolean> => {
+export const assignOnboardingQuest = async (userId: string, stats: QuestStats): Promise<boolean> => {
   const day = getOnboardingDay(stats);
   if (day === null) return false;
 
@@ -143,7 +145,7 @@ export const assignOnboardingQuest = async (userId: string, stats: any): Promise
   // An unfinished first-week quest carries over to today instead of adding
   // another copy (this was the cause of the repeated "Day 1: First Step").
   const open = await getMissions(userId, { status: "active" });
-  if (open.some((m: any) => Number(m.onboarding_day) === day)) {
+  if (open.some((m) => Number(m.onboarding_day) === day)) {
     await setStats(userId, { onboarding_last_assigned: todayKey });
     return false;
   }
@@ -162,9 +164,9 @@ export const assignOnboardingQuest = async (userId: string, stats: any): Promise
     created_at_key: todayKey,
     onboarding_day: day,
   });
-  } catch (e: any) {
+  } catch (e) {
     // 23505: the database already has this day open (supabase/17_one_onboarding_quest.sql).
-    if (e?.code === "23505") {
+    if (codeOf(e) === "23505") {
       await setStats(userId, { onboarding_last_assigned: todayKey });
       return false;
     }
@@ -178,7 +180,7 @@ export const assignOnboardingQuest = async (userId: string, stats: any): Promise
 /**
  * Returns progress info for the onboarding UI.
  */
-export const getOnboardingProgress = (stats: any) => {
+export const getOnboardingProgress = (stats: QuestStats) => {
   const currentDay = getOnboardingDay(stats);
   const completed = Number(stats?.onboarding_day_completed || 0);
 
