@@ -65,9 +65,9 @@ This is the one place that says what is done and what is left. Section 3 is **yo
 2. **Add landmarks:** the first three (Ugac Sur, Ugac Norte, Buntun) are in `supabase/landmarks_tuguegarao.sql`; run it. Add more there.
 3. **Decide the privacy wording about Ani.** `docs/aboutkarela.md` says body data is "never shared with third parties", but Ani's prompts send display name, weight, age, notes for Ani and run summaries to Google Gemini. The in-app "Your data" page describes what really happens. Either change the spec wording or trim the prompts (or both).
 4. ~~**Check the app id**~~ Done 2026-12-09: now `com.karela.app` (was `com.worshestershire.karela`). Run `npx expo prebuild --clean` before the next local Android build. (M13)
-5. **Set the EAS environment variables** (Supabase, Gemini, weather, Google Maps) before a cloud build, or the release app stops at launch. (H8)
+5. **Set the EAS environment variables** (Supabase URL and anon key, Google Maps) before a cloud build: `docs/BUILDING.md`. Gemini and weather keys stay in Supabase secrets. (H8)
 6. **Check git history for `.env`:** `git log --all --full-history -- .env`. If it prints anything, rotate those keys. (C3)
-7. **One number still undecided:** how often squad leadership can change hands (the spec asks for a limit). Today there's none.
+7. **Squad leadership limit:** decided 2026-12-10, once every 7 days (`31_`).
 8. **Point the website host at `website-v2/`** (the old `website/` folder was deleted).
 9. **Run the device tests** in section 8.
 
@@ -150,13 +150,13 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 
 **H6. Every user can read every report, with who and where. (Fixed by `21_`, 2026-12-09)** Users read only their own reports; nodes are shared without who reported them.
 
-**H8. A cloud build will probably stop at launch. (Partly)** The Maps key is now in `.env.example`; EAS variables still unknown (section 3).
+**H8. A cloud build will probably stop at launch. (Fixed on our side 2026-12-10; you set the values)** Each EAS profile now reads its own EAS environment (`eas.json`), and a cloud build stops with a clear message if the Supabase values are missing instead of making an app that closes on launch (`app.config.js`). Steps: `docs/BUILDING.md`.
 
 **H9. Signup has no validation, consent or age gate. (Fixed 2026-12-10, `28_`)** The form checks every field (`services/signupValidation.ts`), requires the data notice to be accepted and 18 or older, and asks separately about Ani using Google Gemini. The server now saves that Gemini answer (it was dropped before, and a missing answer counted as yes), records when the notice was accepted, and refuses ages under 18. Only an explicit yes turns Gemini on; accounts made before this need to switch Ani on again in Settings.
 
 **H10. Ani forgets the conversation. (Fixed)** The last 6 turns go with each message, through the `ani` Edge Function (C3).
 
-**H11. The website says things the app doesn't do yet. (Partly)** See section 7.
+**H11. The website says things the app doesn't do yet. (Fixed 2026-12-10)** The page now describes only what the app does and marks the rest as planned. See section 7.
 
 **H1. Streak from the wrong place, freezes did nothing. (Fixed by `10_`)**
 **H7. No account deletion; fake privacy rows. (Fixed by `08_`, Privacy Zones, and Settings)**
@@ -165,12 +165,12 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 ### 5.3 New this round
 
 **N1. Squad and guild changes don't notify anyone.** Join requests, accepted requests, shields and applications only show when the screen is opened. *Fix:* push notifications (needs a push service and the notification plan in the spec).
-**N2. Squad leadership can change hands without limit.** Needs a number from you (section 3).
-**N3. No landmarks yet** (section 3).
+**N2. Squad leadership can change hands without limit. (Decided 2026-12-10, needs `31_`)** Once every 7 days, like renaming. A leader leaving still hands over automatically, and that starts the 7 days too.
+**N3. No landmarks yet (Fixed)** Ugac Sur, Ugac Norte and Buntun (given by the owner 2026-10-09) are in the live database. Add more in `supabase/landmarks_tuguegarao.sql`.
 **N4. Seasonal Gem cap not built** (spec: Gems above 500 at season end become Legacy Tokens). Needs a season length decision.
 **N5. Squad Vision (opt-in live squad locations) not built.** Must stay opt-in and off by default.
-**N7. Gem packs and the Scout Pass are screens only.** `services/store.ts` has `STORE_OPEN = false`; Buy says nothing was charged. To sell for real: publish, create the products in Play Console and App Store Connect (ids are in `store.ts`), add a billing library (needs a development build, not Expo Go), and add Gems or the pass only after the server checks the receipt. The Scout Pass track, season dates and pack prices are drafts for the owner to review. **Open decision:** may bought Gems buy competitive items (Territory Boost, streak items)?
-**N6. Reset progress lowers Squad XP.** Squad XP counts XP earned while in the squad, so a member who resets takes their share back to zero. Probably fine; decide if a reset should keep it.
+**N7. Gem packs and the Scout Pass are screens only.** After the developer accounts (owner, 2026-12-10). `services/store.ts` has `STORE_OPEN = false`; Buy says nothing was charged.
+**N6. Reset progress lowers Squad XP.** To discuss with the owner together with how squads and guilds work.
 
 ### 5.3b Study log (2026-12-09)
 
@@ -189,14 +189,14 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 ### 5.4 Medium
 
 - **M1. Two GPS engines (Fixed).** Only the run screen starts `useLocationEngine`; Home uses a one-off approximate fix.
-- **M2. Performance on low-end Android (Partly, 2026-12-10).** The trail is one line per colour, and the drawn line now skips points under 4 m apart (the saved run keeps every fix). The 3D model is off Home and the summary opens by id, not a route in the URL. *Still to check on a low-end phone:* a 60-minute run stays smooth.
+- **M2. Performance on low-end Android (Partly, 2026-12-10).** The trail is one line per colour and skips points under 4 m apart (the saved run keeps every fix). Flag and hazard markers on the run map no longer redraw every frame. On Android the Home map is a still picture (lite mode). Ani's 3D model is still on Home: Settings > Lighter Karela swaps it for her picture. The summary opens by id. *Still to check on a low-end phone:* a 60-minute run stays smooth.
 - **M3. Time zones (Fixed).** Day keys use the phone's local date (`dayKey`); the remaining `toISOString()` calls are full timestamps. The server uses Philippine time throughout.
 - **M4. Speed quests are tracked by distance (Fixed 2026-12-10, `29_`).** Each speed quest now has a target pace (4 to 20 km/h, set by the server). Only runs that average at least that pace add their km; slower runs still count for distance quests. The quest text says so.
 - **M5. Adaptive features run on empty input (Fixed 2026-12-10).** The run screen gives Resonance the real ghost gap, and daily quest generation now gets the runner's last 4 weeks of runs and, from 3 runs on, their fitted fatigue model (`questInputs` in `GhostModelManager.ts`).
-- **M6. Stats are estimates shown as facts (Partly).** Calories now use body weight (1 kcal/kg/km) and are labelled as estimates; steps are still 1,310/km.
+- **M6. Stats are estimates shown as facts (Fixed 2026-12-10).** Calories are labelled estimates (body weight × km). Steps now come from the phone's step counter for each run (kept on the phone, `services/runSteps.ts`); runs without a count (older runs, motion access off) fall back to 1,310 per km and the label then says "Steps, est.". All-day steps are planned: `docs/FUTURE_DAILY_MOVEMENT.md`.
 - **M8. Robustness (Fixed 2026-12-10).** Levelling up happens on the server in the same write as the reward (`karela_award`), so the phone-side level-up and its lock are gone. The old phone-side XP, Gems, totals, streak and quest-progress writes (all refused by the server since `15_`/`20_`) are removed. `getMissions` returns the newest 200. A failed profile load shows AuthGate's retry screen.
 - **M9. Accessibility (Fixed 2026-12-10, needs a TalkBack check).** Every screen with buttons has labels and roles. The ghost line on the run screen says "Ghost 40 m ahead/behind" in words and now uses its own arrow for each state, so nothing relies on colour alone. Ani's home card is a labelled button, and the background grain is hidden from screen readers. *Check on a phone:* TalkBack through Home, Run, Quests, Squad and Settings.
-- **M10. Routing uses the public OSRM demo server (Open).**
+- **M10. Routing uses the public OSRM demo server (Open, owner deciding).** OSRM works out walking routes between flags. The public demo server has no uptime promise. Options: keep it for the pilot, a hosted routing service with an account, or our own server.
 - **M11. Auth hardening (Fixed 2026-12-10).** After 5 wrong passwords in a row, login waits 30 s, doubling to at most 5 minutes, and the count survives a restart (`services/loginThrottle.ts`). Supabase's own rate limit gets a plain message. Weather already follows the phone's location; Tuguegarao is only the fallback until GPS answers.
 - **M12. No app tests (Fixed).** `npm test` runs 88 Jest tests (ghost engine, run maths, Civic Quests, cleanup times, login lockout). SQL tests are in `supabase/tests`.
 - **M13. App id looked like a typo (Fixed 2026-12-09).** Now `com.karela.app` on iOS and Android, set before any store upload. `react-native-wagmi-charts` is already gone.
@@ -227,17 +227,19 @@ Indoor mode, stride calibration, anti-cheat beyond speed (H4), Bayanihan Tiers 2
 
 ## 7. Landing page claims vs the app
 
-| Page says (`website-v2/index.html`) | Now |
-| --- | --- |
-| "Tracking runs offline in SQLite and syncs ... Every event carries a UUID" | **True once tested on a device** (C7 built 2026-10-11) |
-| "Does it work offline? Fully, and it syncs when you're back online" | **Mostly**: runs now finish and sync offline (C7). Ani and the map tiles still need a connection (civic reports queue offline since 2026-12-09), and GPS stops when the screen locks (C6). Owner decides if "Fully" stays |
-| "Up to five 100 m Privacy Zones are never stored, even locally" | **True** (Settings > Privacy Zones) |
-| "account deletion completes within 72 hours" | **True once `08_` is run** (it's immediate) |
-| Civic reports "expire when they go stale" | **True once `06_` is run** |
-| Storm rule ("in a storm the app stops asking users to run") | **True** for Tier 0 and 1 (needs the weather key, now set) |
-| "Raw GPS stays on your phone" | **True** (runs upload totals; territory uploads km per zone; civic reports upload the report location) |
+Updated 2026-12-10 (QA H11): `website-v2/index.html` now says only what the app does, and marks the rest as planned.
 
-C7 is built. Once it passes the device test, the first line is true; the "Fully" line is the owner's call. I haven't changed the page.
+| Was | Now says |
+| --- | --- |
+| Five photo checks: metadata fingerprint, before/after pair, Vanguard audit, rotating QR | The five checks that exist: in-app camera, one new photo per report (`30_`), three independent neighbours (`18_`), farming limits (`27_`), photos cleaned and private (`21_`, P1) |
+| Tiers 2 to 4 shown as working | Tiers 0 and 1 live; 2 to 4 "designed but not yet live" |
+| "What movement counts? All of it: commutes, walks, errands" | Every tracked walk and run, step-checked; all-day steps are next (see `docs/FUTURE_DAILY_MOVEMENT.md`) |
+| "Does it work offline? Fully" | Runs and civic reports save offline; Ani and the map need data |
+| "Quests generated for you and your city" | Sized to your level, your own pace data and the weather |
+| "Verified reports local governments can export" | Verified hazard data, export planned |
+| "Privacy Zones are never stored, even locally"; "Accelerometer data is discarded"; "deletion within 72 hours" | Routes inside zones are never saved and the zones stay on the phone; step counts aren't uploaded; deletion is immediate |
+
+Still true as written: offline runs with UUIDs (once C7 passes on a device), storm rule for Tiers 0 and 1, raw GPS stays on the phone, stale reports expire.
 
 ---
 
@@ -306,6 +308,12 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Get a weekly speed quest (it rotates in every third week). Walk 1 km slowly: the speed quest doesn't move, distance quests do. Run 1 km above the quest's pace: it moves.
 - [ ] Type a wrong password 5 times: the 6th try says to wait 30 seconds. The right password after the wait logs in, and the count resets.
 - [ ] Report a hazard: it still sends with its photo. Offline report: still arrives once when back online.
+
+**Builds and Progress 2026-12-10** *(development build)*
+- [ ] `eas build --profile development --platform android` finishes and the app opens past the splash screen (H8).
+- [ ] Run 1 km with motion access on, then open Progress > Today: "Steps" (no "est.") shows close to what the phone's own step count says (M6).
+- [ ] Settings > Lighter Karela on: Home shows Ani's picture, not the 3D model. Home's map shows your dot (M2).
+- [ ] Squad leader hands over leadership; the new leader can't hand it back the same day (N2, needs 31).
 
 **Run tracking** *(still expected to fail)*
 - [ ] Ride a bike at 20 km/h: counted as running? *(H4)*

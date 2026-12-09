@@ -40,6 +40,7 @@ looking for something each file creates.
 | `28_signup_consent.sql` | Yes | migration record 2026-12-10; 4 sign-up cases (both ticked, Gemini declined, old app, age 15) in a rolled-back transaction first |
 | `29_speed_quests.sql` | Yes | migration record 2026-12-10; slow run, fast run and pace caps checked in a rolled-back transaction first |
 | `30_civic_photo_required.sql` | Yes | migration record 2026-12-10; 5 photo cases checked in a rolled-back transaction first |
+| `31_leadership_cooldown.sql` | Not yet | handover, hand-back refused, promote still allowed, and after 8 days checked in a rolled-back transaction 2026-12-10 |
 
 Edge Functions deployed 2026-12-09: `ani`, `weather` (from `supabase/functions/`, JWT required). Secrets they need: `GEMINI_API_KEY`, `OPENWEATHER_API_KEY`.
 
