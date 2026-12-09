@@ -17,6 +17,8 @@ interface NodeDetailModalProps {
   node: CivicNode | null;
   onClose: () => void;
   onReconfirm: (nodeId: string) => void;
+  /** Civic Quest: add this verified hazard to the route as a checkpoint. */
+  onAddToRoute?: (node: CivicNode) => void;
 }
 
 const STATUS_CONFIG = {
@@ -31,6 +33,7 @@ export const NodeDetailModal = ({
   node,
   onClose,
   onReconfirm,
+  onAddToRoute,
 }: NodeDetailModalProps) => {
   if (!node) return null;
 
@@ -104,6 +107,19 @@ export const NodeDetailModal = ({
             style={styles.reconfirmBtn}
           />
         )}
+        {canReconfirm && onAddToRoute && (
+          <Button
+            label="Add to my route"
+            variant="secondary"
+            icon="flag-outline"
+            block
+            onPress={() => {
+              onAddToRoute(node);
+              onClose();
+            }}
+            style={styles.addBtn}
+          />
+        )}
 
         {/* INFO FOOTER */}
         <View style={styles.infoRow}>
@@ -153,6 +169,7 @@ const styles = StyleSheet.create({
   meterTrack: { height: 8, backgroundColor: KARELA.color.surfaceSoft, borderRadius: 4, overflow: "hidden" },
   meterFill: { height: "100%", borderRadius: 4 },
   meterHint: { color: KARELA.color.textFaint, fontSize: KARELA.size.caption, fontFamily: KARELA.font.regular, marginTop: 6 },
+  addBtn: { marginTop: KARELA.space.sm },
   reconfirmBtn: { marginBottom: KARELA.space.xl },
   infoRow: { flexDirection: "row", gap: KARELA.space.xl },
   infoItem: { flexDirection: "row", alignItems: "center", gap: 5 },
