@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import * as Linking from "expo-linking";
 import { requestPasswordReset, resendVerification, signIn } from "../../services/database/supabase/auth";
+import { messageOf, statusOf } from "@/services/errorInfo";
 
 export default function Login() {
   const router = useRouter();
@@ -40,8 +41,8 @@ export default function Login() {
     try {
       await requestPasswordReset(cleanEmail, Linking.createURL("/auth/reset"));
       Alert.alert("Check your email", `If ${cleanEmail} has an account, a reset link is on its way. Open it on this phone.`);
-    } catch (e: any) {
-      Alert.alert("Couldn't send the link", e?.message || "Check your connection and try again.");
+    } catch (e) {
+      Alert.alert("Couldn't send the link", messageOf(e) || "Check your connection and try again.");
     } finally {
       setSending(null);
     }
@@ -54,8 +55,8 @@ export default function Login() {
     try {
       await resendVerification(cleanEmail);
       Alert.alert("Email sent", `A new verification link went to ${cleanEmail}. Check spam too.`);
-    } catch (e: any) {
-      Alert.alert("Couldn't resend", e?.message || "Wait a minute and try again.");
+    } catch (e) {
+      Alert.alert("Couldn't resend", messageOf(e) || "Wait a minute and try again.");
     } finally {
       setSending(null);
     }
@@ -81,10 +82,10 @@ export default function Login() {
       await signIn(cleanEmail, password);
       await clearLoginFailures();
       router.replace("/drawer/dashboard");
-    } catch (error: any) {
+    } catch (error) {
       let errorMessage = "Invalid email or password.";
 
-      const msg = (error?.message || "").toLowerCase();
+      const msg = (messageOf(error) || "").toLowerCase();
       if (msg.includes("email not confirmed")) {
         setUnconfirmed(true);
         errorMessage =
@@ -95,7 +96,7 @@ export default function Login() {
         errorMessage = next > 0
           ? `Incorrect email or password. Wait ${waitLabel(next)} before trying again, or use Forgot password.`
           : "Incorrect email or password.";
-      } else if (msg.includes("rate limit") || error?.status === 429) {
+      } else if (msg.includes("rate limit") || statusOf(error) === 429) {
         errorMessage = "Too many tries from this phone. Wait a few minutes, then try again.";
       } else if (msg.includes("network") || msg.includes("fetch")) {
         errorMessage = "Couldn't reach Karela. Check your connection and try again.";

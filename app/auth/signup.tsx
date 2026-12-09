@@ -23,6 +23,7 @@ import {
     toNumber,
     validateSignup,
 } from "../../services/signupValidation";
+import { messageOf } from "@/services/errorInfo";
 
 /**
  * REUSABLE INPUT COMPONENT
@@ -175,10 +176,10 @@ export default function Signup() {
         [{ text: "Go to Login", onPress: () => router.replace("/auth/login") }]
       );
 
-    } catch (error: any) {
+    } catch (error) {
       console.error("Signup failed:", error);
       let msg = "An error occurred during signup.";
-      const m = (error?.message || "").toLowerCase();
+      const m = (messageOf(error) || "").toLowerCase();
       if (m.includes("already registered") || m.includes("already been registered"))
         msg = "This email is already registered.";
       if (m.includes("invalid email")) msg = "Invalid email format.";

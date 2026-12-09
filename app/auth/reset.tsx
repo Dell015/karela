@@ -6,6 +6,7 @@ import { Stack, useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { startRecoverySession, updatePassword } from "../../services/database/supabase/auth";
+import { messageOf } from "@/services/errorInfo";
 
 /**
  * Opened by the link in the password reset email (QA M-6). The link carries
@@ -25,9 +26,9 @@ export default function ResetPassword() {
     let alive = true;
     startRecoverySession(url)
       .then(() => alive && setState("ready"))
-      .catch((e: any) => {
+      .catch((e: unknown) => {
         if (!alive) return;
-        setProblem(e?.message || "This reset link didn't work.");
+        setProblem(messageOf(e) || "This reset link didn't work.");
         setState("failed");
       });
     return () => {
@@ -49,8 +50,8 @@ export default function ResetPassword() {
       await updatePassword(password);
       Alert.alert("Password changed", "You're logged in with your new password.");
       router.replace("/drawer/dashboard");
-    } catch (e: any) {
-      Alert.alert("Couldn't change password", e?.message || "Try the reset link again.");
+    } catch (e) {
+      Alert.alert("Couldn't change password", messageOf(e) || "Try the reset link again.");
     } finally {
       setSaving(false);
     }
