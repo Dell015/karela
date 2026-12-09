@@ -1,16 +1,9 @@
-import { getBuffs } from "@/services/buffs";
 import { db } from "@/services/database/sqlite/database";
-import { getProfile, incrementStats, setStats } from "@/services/database/supabase/profiles";
 import { generateAndSaveRunSummary } from "@/services/database/supabase/runService";
-import { QuestEngine } from "@/services/engines/QuestEngine";
-import { GEM_EARNINGS, getTotalSectors } from "@/services/gemSystem";
 import { stripPrivacyZones } from "@/services/privacyZones";
 import { callRpc } from "@/services/rpc";
 import { takeBackgroundPoints } from "@/services/backgroundRun";
 import { pathDistance, type TrackPoint, VEHICLE_KMH } from "@/services/runMath";
-import { calculateStreak } from "@/services/statsService";
-import { applyStreakMultiplier } from "@/services/streakMultiplier";
-import { fetchStreakFromHistory, getEffectiveStreak, settleStreak } from "@/services/streakService";
 import { recordRunTerritory } from "@/services/territory";
 import { uuid } from "@/services/uuid";
 import type { DecayModel } from "@/services/engines/AdaptiveGhostEngine";
@@ -293,7 +286,6 @@ const lockedByServer = (e: unknown) => {
 
 const syncOne = async (run: OutboxRun, done: Set<Step>) => {
   const uid = run.userId;
-  const km = run.meters / 1000;
   const kmh = run.seconds > 0 ? (run.meters / run.seconds) * 3.6 : 0;
   const step = async (name: Step, fn: () => Promise<unknown>) => {
     if (done.has(name)) return;
@@ -314,47 +306,8 @@ const syncOne = async (run: OutboxRun, done: Set<Step>) => {
   // Ghost type (no coordinates). After history, because the server checks
   // the run is saved.
   await step("study", () => sendKeptRun(run));
-  await step("totals", () =>
-    incrementStats(uid, {
-      total_distance_km: Number(km.toFixed(2)),
-      total_calories_burned: run.calories,
-    }),
-  );
-
-  // Streak before XP, so this run's day counts toward the multiplier.
-  // The server counts it (runs plus Freeze, Repair and Shield days); if it
-  // can't (migration 10 not run), count from run_history, then the phone.
-  await step("streak", async () => {
-    const fresh = await getProfile(uid);
-    const last = Date.parse(fresh?.stats?.last_active_date) || 0;
-    const ranAt = run.finishedAt ?? run.startedAt;
-    await setStats(uid, { last_active_date: new Date(Math.max(last, ranAt)).toISOString() });
-    if (!(await settleStreak())) {
-      const streak = (await fetchStreakFromHistory(uid)) ?? calculateStreak();
-      await setStats(uid, {
-        streak,
-        longest_streak: Math.max(streak, Number(fresh?.stats?.longest_streak || 0)),
-      });
-    }
-  });
-
-  // Same multipliers as gainXP in AuthContext: streak tier, then Guild Pioneer.
-  await step("xp", async () => {
-    if (run.xp <= 0) return;
-    const fresh = await getProfile(uid);
-    const { xp_multiplier } = await getBuffs();
-    const amount = Math.round(applyStreakMultiplier(run.xp, getEffectiveStreak(fresh?.stats)) * xp_multiplier);
-    if (amount > 0) await incrementStats(uid, { xp: amount });
-  });
-
-  await step("gems", async () => {
-    const sectors = Math.min(run.sectorsWon, getTotalSectors(run.meters));
-    if (sectors <= 0) return;
-    const { gem_multiplier } = await getBuffs();
-    await incrementStats(uid, { gems: Math.round(sectors * GEM_EARNINGS.SECTOR_BONUS * gem_multiplier) });
-  });
-
-  await step("quests", () => QuestEngine.syncRunProgress(uid, km, kmh));
+  // Totals, streak, XP, Gems and quest progress are paid by finish_run in
+  // the "history" step (SERVER_PAID). The app can't write them itself.
 
   // Guild territory: km inside landmark zones, from the route on this phone.
   // It has its own UUID queue, so this step only has to add to it once.
