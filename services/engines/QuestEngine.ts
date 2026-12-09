@@ -43,7 +43,9 @@ export type QuestType = "distance" | "speed" | "civic" | "social" | "streak";
 export interface QuestTemplate {
   title: string;
   description: string;
-  target_value: number;    // km for distance, km/h for speed, count for civic/social
+  target_value: number;    // km for distance and speed, count for civic/social
+  /** Speed quests: only runs at or above this average count (29_speed_quests.sql). */
+  target_speed_kmh?: number;
   xp_reward: number;
   gem_reward?: number;
   category: QuestCategory;
@@ -231,8 +233,9 @@ const generateSpeedQuest = (
 
   return {
     title: frequency === "weekly" ? "Velocity Week" : "Speed Surge",
-    description: `Maintain ${targetSpeed} km/h average over ${distance} km.`,
-    target_value: distance, // Track by distance, but speed is the challenge
+    description: `Run ${distance} km in total, counting only runs that average ${targetSpeed} km/h or faster.`,
+    target_value: distance,
+    target_speed_kmh: targetSpeed,
     xp_reward: xp,
     category: "solo",
     frequency,
@@ -463,6 +466,7 @@ export const QuestEngine = {
       category: systemQuest.category,
       frequency: systemQuest.frequency,
       type: systemQuest.type,
+      target_speed_kmh: systemQuest.target_speed_kmh,
       created_at_key: todayKey,
     });
   },
@@ -519,6 +523,7 @@ export const QuestEngine = {
       category: varietyQuest.category,
       frequency: varietyQuest.frequency,
       type: varietyQuest.type,
+      target_speed_kmh: varietyQuest.target_speed_kmh,
       created_at_key: todayKey,
     });
   },

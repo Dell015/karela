@@ -14,6 +14,8 @@ export interface MissionRow {
   type: string;
   created_at_key: string;
   created_at: string;
+  /** Speed quests: the pace a run must reach to count. */
+  target_speed_kmh?: number | null;
 }
 
 /**
@@ -32,6 +34,8 @@ export const addMission = async (
     created_at_key?: string;
     /** First-week quest day, 1 to 7 (needs supabase/15_server_rewards.sql). */
     onboarding_day?: number;
+    /** Speed quests only: the pace a run must reach to count (29_). */
+    target_speed_kmh?: number;
   }
 ) => {
   const row = {
@@ -47,6 +51,7 @@ export const addMission = async (
     type: mission.type ?? "distance",
     created_at_key: mission.created_at_key,
     ...(mission.onboarding_day ? { onboarding_day: mission.onboarding_day } : {}),
+    ...(mission.type === "speed" && mission.target_speed_kmh ? { target_speed_kmh: mission.target_speed_kmh } : {}),
   };
   const { error } = await supabase.from("missions").insert(row);
   if (error) throw error;
