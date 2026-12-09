@@ -6,6 +6,7 @@
 import { supabase } from "./database/supabase/config";
 import { logRequestError } from "./networkErrors";
 import { getRunsSince, RunRow } from "./calendarData";
+import type { IoniconName } from "./iconName";
 
 export interface RunRecords {
   totalRuns: number;
@@ -76,7 +77,9 @@ export const getCivicSummary = async (userId: string): Promise<CivicSummary | nu
     logRequestError("Profile: could not load civic reports:", error);
     return null;
   }
-  const verified = data.filter((r: any) => {
+  // civic_nodes comes back as one row or a one-row list, depending on the join.
+  type Row = { civic_nodes: { status: string } | { status: string }[] | null };
+  const verified = (data as unknown as Row[]).filter((r) => {
     const node = Array.isArray(r.civic_nodes) ? r.civic_nodes[0] : r.civic_nodes;
     return node?.status === "verified" || node?.status === "aging";
   }).length;
@@ -87,7 +90,7 @@ export interface Badge {
   id: string;
   label: string;
   hint: string; // how to earn it, shown while locked
-  icon: string; // Ionicons name
+  icon: IoniconName;
   civic?: boolean;
   earned: boolean;
 }

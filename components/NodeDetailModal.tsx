@@ -56,7 +56,7 @@ export const NodeDetailModal = ({
         {/* HEADER */}
         <View style={styles.header}>
           <View style={[styles.statusBadge, { backgroundColor: `${status.color}20` }]}>
-            <Ionicons name={status.icon as any} size={14} color={status.color} />
+            <Ionicons name={status.icon} size={14} color={status.color} />
             <Text style={[styles.statusText, { color: status.color }]}>{status.label}</Text>
           </View>
           <IconButton icon="close" label="Close" tone="plain" iconColor={KARELA.color.textMuted} onPress={onClose} />
@@ -78,7 +78,7 @@ export const NodeDetailModal = ({
           </View>
           <View style={styles.meterTrack}>
             <LinearGradient
-              colors={confidence > 60 ? KARELA.gradients.brand : KARELA.gradients.energy as any}
+              colors={confidence > 60 ? KARELA.gradients.brand : KARELA.gradients.energy}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={[styles.meterFill, { width: `${confidence}%` }]}

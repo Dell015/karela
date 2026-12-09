@@ -198,7 +198,7 @@ export const CivicHUD = ({
             >
               <Glass style={styles.tile}>
                 <View style={styles.categoryIcon}>
-                  <Ionicons name={cat.icon as any} size={22} color={C.civic} />
+                  <Ionicons name={cat.icon} size={22} color={C.civic} />
                 </View>
                 <Text style={styles.categoryLabel} numberOfLines={2}>
                   {cat.label}
