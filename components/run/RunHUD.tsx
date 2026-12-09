@@ -118,10 +118,10 @@ export const RunHUD = ({
     ghostGapM === null || ghostGapM === undefined
       ? null
       : Math.round(Math.abs(ghostGapM)) === 0
-        ? { text: "Level with your ghost", color: KARELA.color.aqua }
+        ? { icon: "swap-horizontal" as const, text: "Level with your ghost", color: KARELA.color.aqua }
         : ghostGapM > 0
-          ? { text: `Ghost ${gapText(ghostGapM)} ahead`, color: KARELA.color.aqua }
-          : { text: `Ghost ${gapText(-ghostGapM)} behind`, color: KARELA.color.brand };
+          ? { icon: "arrow-up-circle" as const, text: `Ghost ${gapText(ghostGapM)} ahead`, color: KARELA.color.aqua }
+          : { icon: "arrow-down-circle" as const, text: `Ghost ${gapText(-ghostGapM)} behind`, color: KARELA.color.brand };
   const a11y = `${kmText(meters)} kilometres in ${clockText(seconds)}. Average pace ${paceText(avgPaceS)} per kilometre. ${GPS_LABEL[gps]}.${resonance ? ` ${ROLE_CONFIG[resonance.role].label}, ${Math.round(resonance.stamina * 100)} percent stamina.` : ""}${ghost ? ` ${ghost.text}.` : ""}${paused ? " Paused." : ""}`;
   const timeColor = paused ? { color: KARELA.color.gold } : null;
 
@@ -222,7 +222,8 @@ export const RunHUD = ({
 
               {ghost && (
                 <View style={s.status}>
-                  <Ionicons name="flash" size={16} color={ghost.color} />
+                  {/* Words and shape, not colour alone (QA M9). */}
+                  <Ionicons name={ghost.icon} size={16} color={ghost.color} />
                   <Text style={[s.statusText, { color: ghost.color }]}>{ghost.text}</Text>
                 </View>
               )}
