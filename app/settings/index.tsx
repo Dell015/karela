@@ -348,6 +348,16 @@ export default function SettingsScreen() {
             }}
           />
           <SettingsRow
+            icon="speedometer-outline"
+            label="Lighter Karela"
+            sublabel="For older phones: Ani's picture on Home instead of her 3D model. Smoother and easier on the battery."
+            toggle={{
+              value: !!local?.lighterApp,
+              onChange: (v) => updateLocalSettings({ lighterApp: v }),
+              disabled: !local,
+            }}
+          />
+          <SettingsRow
             icon="shield-checkmark-outline"
             label="Privacy Zones"
             sublabel={

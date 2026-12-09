@@ -19,6 +19,8 @@ export interface PrivacyZone {
 export interface LocalSettings {
   /** Keep the screen from sleeping while a run is being tracked. */
   keepScreenOn: boolean;
+  /** Older phones: Ani's picture on Home instead of her 3D model (QA M2). */
+  lighterApp: boolean;
   /** Daily movement reminder (a local notification). */
   reminderEnabled: boolean;
   /** Hour of the reminder, 24h clock. Always outside Quiet Hours. */
@@ -55,6 +57,7 @@ export const REMINDER_HOURS = Array.from(
 
 export const DEFAULT_LOCAL_SETTINGS: LocalSettings = {
   keepScreenOn: false,
+  lighterApp: false,
   reminderEnabled: false,
   reminderHour: 17,
   privacyZones: [],
@@ -73,6 +76,7 @@ const sanitize = (raw: unknown): LocalSettings => {
   if (!REMINDER_HOURS.includes(s.reminderHour)) s.reminderHour = DEFAULT_LOCAL_SETTINGS.reminderHour;
   if (!["none", "adaptive", "static"].includes(s.studyGroup)) s.studyGroup = "none";
   s.inStudy = s.inStudy === true;
+  s.lighterApp = s.lighterApp === true;
   s.privacyZones = Array.isArray(s.privacyZones)
     ? s.privacyZones
         .filter((z) => Number.isFinite(z?.latitude) && Number.isFinite(z?.longitude))

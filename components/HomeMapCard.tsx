@@ -6,7 +6,7 @@ import { ghostMapStyle } from "@/styles/ghostMapStyle";
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
-import MapView from "react-native-maps";
+import MapView, { Marker } from "react-native-maps";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -73,10 +73,14 @@ export const HomeMapCard = ({
               // Apple Maps' own dark mode on iOS; Google + Karela's style on Android
               // (Google Maps needs extra native setup on iOS and is blank in Expo Go).
               provider={Platform.OS === "android" ? "google" : undefined}
+              // Android: a still picture of the map, not a live one. Home only
+              // shows where you are, and this is much lighter (QA M2).
+              liteMode={Platform.OS === "android"}
               userInterfaceStyle="dark"
               customMapStyle={ghostMapStyle}
               style={StyleSheet.absoluteFill}
-              showsUserLocation
+              // Lite mode can't draw the blue dot, so Android gets a marker.
+              showsUserLocation={Platform.OS !== "android"}
               showsCompass={false}
               tintColor={KARELA.color.brand}
               scrollEnabled={false}
@@ -90,7 +94,13 @@ export const HomeMapCard = ({
                 latitudeDelta: 0.008,
                 longitudeDelta: 0.008,
               }}
-            />
+            >
+              {Platform.OS === "android" && (
+                <Marker coordinate={location} anchor={{ x: 0.5, y: 0.5 }} tracksViewChanges={false}>
+                  <View style={styles.youDot} />
+                </Marker>
+              )}
+            </MapView>
           ) : (
             <View style={styles.finding}>
               <Ionicons name="locate-outline" size={22} color={KARELA.color.textMuted} />
@@ -138,4 +148,12 @@ const styles = StyleSheet.create({
   chipStorm: { borderColor: "rgba(255,77,109,0.5)" },
   temp: { ...KARELA.text.headline, fontSize: 16, color: KARELA.color.textPrimary },
   desc: { ...KARELA.text.callout, fontSize: 13, color: KARELA.color.textSecondary, flexShrink: 1 },
+  youDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: KARELA.color.brand,
+    borderWidth: 3,
+    borderColor: KARELA.color.textPrimary,
+  },
 });

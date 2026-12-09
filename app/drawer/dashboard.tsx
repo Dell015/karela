@@ -29,7 +29,8 @@ import { fetchWeatherData, getWeatherLine, getWeatherTier, heatIndexC, WeatherTi
 import { KARELA } from "@/styles/designSystem";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { useLocalSettings } from "@/services/localSettings";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /** A quest as the Home card shows it: name, percent done, XP. */
@@ -53,6 +54,7 @@ export default function Dashboard() {
   const [activeMissions, setActiveMissions] = useState<HomeQuest[]>([]);
 
   const isFocused = useIsFocused();
+  const lighter = !!useLocalSettings()?.lighterApp;
   // A single balanced reading, not navigation-grade GPS (QA M-3).
   const currentLocation = useApproxLocation(isFocused);
 
@@ -261,7 +263,12 @@ export default function Dashboard() {
               accessibilityRole="button"
               accessibilityLabel="Ani. Tap to make her wave."
             >
-              <AniView action={currentAniAction} active={isFocused} />
+              {/* Settings > Lighter Karela: her picture, not the 3D model (QA M2). */}
+              {lighter ? (
+                <Image source={require("@/assets/images/ani-face.webp")} style={styles.aniPicture} resizeMode="cover" />
+              ) : (
+                <AniView action={currentAniAction} active={isFocused} />
+              )}
             </Pressable>
             <View style={styles.aniText}>
               <Text style={styles.aniName}>Ani</Text>
@@ -336,6 +343,7 @@ const styles = StyleSheet.create({
   aniCard: { padding: 14 },
   aniRow: { flexDirection: "row", gap: KARELA.space.md, alignItems: "center" },
   aniStage: { width: 104, height: 140, borderRadius: KARELA.corner.control, overflow: "hidden" },
+  aniPicture: { width: "100%", height: "100%" },
   aniText: { flex: 1 },
   aniName: { ...KARELA.text.headline, color: KARELA.color.textPrimary },
   aniLine: { ...KARELA.text.body, fontSize: 14, lineHeight: 19, color: KARELA.color.textSecondary, marginTop: 4 },
