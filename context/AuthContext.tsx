@@ -14,6 +14,7 @@ import { getEffectiveStreak, settleStreak } from "../services/streakService";
 import { flushTerritoryQueue, getTerritories } from "../services/territory";
 import { syncRunOutbox, type SyncResult } from "../services/runOutbox";
 import { refreshStudyMode, restoreGhostHistory } from "../services/studyLog";
+import { flushCivicOutbox } from "../services/civicOutbox";
 import { setAiConsent } from "../services/ai/aiService";
 
 // 1. STYLED INTERFACE (unchanged — keeps the rest of the app compatible)
@@ -330,6 +331,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           // Runs finished offline, then the territory they queued.
           if ((await syncRunOutbox(su.id)).synced > 0) await loadProfile(su.id);
           await flushTerritoryQueue();
+          // Civic reports made offline (services/civicOutbox.ts).
+          const sentReports = await flushCivicOutbox(su.id).catch(() => []);
+          if (sentReports.some((o) => o.status === "sent")) await loadProfile(su.id);
           // Study: which Ghost this account gets (set by the research team),
           // and the Ghost history on a new phone (services/studyLog.ts).
           await refreshStudyMode();
@@ -401,6 +405,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       void syncRunOutbox(uid).then(async (r) => {
         if (r.synced > 0) await loadProfile(uid);
         await flushTerritoryQueue();
+        const sentReports = await flushCivicOutbox(uid).catch(() => []);
+        if (sentReports.some((o) => o.status === "sent")) await loadProfile(uid);
         // The experimental group's Ghost changes at week 3: check again.
         await refreshStudyMode();
       });
