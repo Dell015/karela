@@ -116,7 +116,7 @@ const fetchJson = async (url: string, timeoutMs = 8000) => {
 };
 
 export const getMultiPointRoute = async (
-  points: any[]
+  points: { latitude: number; longitude: number }[]
 ): Promise<QuestData | null> => {
   if (points.length < 2) return null;
 
@@ -134,7 +134,7 @@ export const getMultiPointRoute = async (
 
     if (data.code === "Ok" && data.routes && data.routes.length > 0) {
       const distance = data.routes[0].distance;
-      const rawCoords = data.routes[0].geometry.coordinates.map((c: any) => ({
+      const rawCoords = data.routes[0].geometry.coordinates.map((c: [number, number]) => ({
         latitude: c[1],
         longitude: c[0],
       }));

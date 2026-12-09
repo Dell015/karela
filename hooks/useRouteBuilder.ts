@@ -13,6 +13,9 @@ const OFF_TRACK_THRESHOLD = 0.001;
 const CHECKPOINT_PROXIMITY = 0.00025;
 const COMPLETION_THRESHOLD = 0.00015;
 
+/** Any point with a position. */
+type LatLng = { latitude: number; longitude: number };
+
 export interface Checkpoint extends MapCoordinate {
   id: string;
   isReached: boolean;
@@ -20,9 +23,9 @@ export interface Checkpoint extends MapCoordinate {
 
 export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
-  const [questPath, setQuestPath] = useState<MapCoordinate[]>([]);
+  const [questPath, setQuestPath] = useState<LatLng[]>([]);
   const [plannedPath, setPlannedPath] = useState<MapCoordinate[]>([]);
-  const routeStartRef = useRef<MapCoordinate | null>(null);
+  const routeStartRef = useRef<LatLng | null>(null);
   const [questRewards, setQuestRewards] = useState<{ coins: number; xp: number } | null>(null);
 
   const [isDragging, setIsDragging] = useState(false);
@@ -43,7 +46,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
    * Real-time path & checkpoint logic
    * Triggered by MapScreen whenever currentLocation changes during a race.
    */
-  const updateRemainingPath = (userLoc: MapCoordinate) => {
+  const updateRemainingPath = (userLoc: LatLng) => {
     // 1. UPDATE CHECKPOINTS (THE "POP" LOGIC)
     setCheckpoints((current) => {
       let hasChanged = false;
@@ -106,7 +109,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
   /**
    * Re-calculates the route via the Routing Service
    */
-  const refreshRoute = async (userLoc: MapCoordinate | null, points: Checkpoint[]) => {
+  const refreshRoute = async (userLoc: LatLng | null, points: Checkpoint[]) => {
     const reqId = ++routeReqRef.current;
     if (!userLoc || points.length === 0) {
       setQuestPath([]);
@@ -131,7 +134,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
     setTotalDistance(data.distanceMeters);
   };
 
-  const startRouteAt = (userLoc: MapCoordinate | null) => {
+  const startRouteAt = (userLoc: LatLng | null) => {
     routeStartRef.current = userLoc;
     const points = checkpointsRef.current.map(p => ({ ...p, isReached: false }));
     checkpointsRef.current = points;
@@ -139,7 +142,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
     void refreshRoute(userLoc, points);
   };
 
-  const addCheckpoint = (coords: { latitude: number; longitude: number }, userLoc: MapCoordinate | null) => {
+  const addCheckpoint = (coords: { latitude: number; longitude: number }, userLoc: LatLng | null) => {
     const newPoint: Checkpoint = {
       ...coords,
       id: Math.random().toString(36).substring(7),
@@ -151,14 +154,14 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
     refreshRoute(userLoc, updated);
   };
 
-  const deleteCheckpoint = (index: number, userLoc: MapCoordinate | null) => {
+  const deleteCheckpoint = (index: number, userLoc: LatLng | null) => {
     const updated = checkpointsRef.current.filter((_, i) => i !== index);
     checkpointsRef.current = updated;
     setCheckpoints(updated);
     refreshRoute(userLoc, updated);
   };
 
-  const moveCheckpoint = async (index: number, newCoords: any, userLoc: any) => {
+  const moveCheckpoint = async (index: number, newCoords: LatLng, userLoc: LatLng | null) => {
     const targetId = checkpointsRef.current[index]?.id;
     if (!targetId) return;
     // Snap to road ensures the flag isn't placed inside a building
@@ -177,8 +180,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
     refreshRoute(userLoc, updated);
   };
 
-  // Add 'location: any' to the parameters
-  const changeCameraHeading = (direction: "N" | "S" | "E" | "W", location: any) => {
+  const changeCameraHeading = (direction: "N" | "S" | "E" | "W", location: LatLng | null) => {
     if (!mapRef.current || !location) return;
 
     let heading = 0;

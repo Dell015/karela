@@ -30,7 +30,7 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
   const [ghostPosition, setGhostPosition] = useState<Coordinate | null>(null);
   const [ghostDistance, setGhostDistance] = useState(0);
   const [isRacing, setIsRacing] = useState(false);
-  const [currentLocation, setCurrentLocation] = useState<any>(null);
+  const [currentLocation, setCurrentLocation] = useState<{ latitude: number; longitude: number; timestamp: number } | null>(null);
   const [currentSpeed, setCurrentSpeed] = useState(0);
   const [compassHeading, setCompassHeading] = useState(0);
   const [totalDistance, setTotalDistance] = useState(0);

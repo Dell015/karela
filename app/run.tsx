@@ -957,7 +957,7 @@ export default function MapScreen() {
             so management happens in a plain Alert instead. Dragging stays on
             Android; on iPhone "Move here" moves the flag to the map centre. */}
         {checkpoints.map((point, index) => {
-          if ((point as any).isReached) return null;
+          if (point.isReached) return null;
 
           return (
             <Marker
@@ -1083,7 +1083,7 @@ export default function MapScreen() {
           resonance={resonance ? { role: resonance.currentRole, stamina: resonance.staminaScore } : undefined}
           flags={
             checkpoints.length > 0
-              ? { reached: checkpoints.filter((f) => (f as any).isReached).length, total: checkpoints.length }
+              ? { reached: checkpoints.filter((f) => f.isReached).length, total: checkpoints.length }
               : undefined
           }
         />
