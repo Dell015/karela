@@ -22,6 +22,7 @@ import { useBuffs } from "@/services/buffs";
 import { dayKey } from "@/services/calendarData";
 import { subscribeToMissions } from "@/services/database/supabase/missions";
 import { getNearbyNodes } from "@/services/engines/CivicEngine";
+import { questInputs } from "@/services/engines/GhostModelManager";
 import { QuestEngine } from "@/services/engines/QuestEngine";
 import { getEffectiveStreak, isStreakAtRisk } from "@/services/streakService";
 import { fetchWeatherData, getWeatherLine, getWeatherTier, heatIndexC, WeatherTier } from "@/services/weatherSafety";
@@ -174,8 +175,8 @@ export default function Dashboard() {
         const result = await QuestEngine.generateQuests({
           userId: profile.uid,
           stats: profile.stats,
-          decayModel: null, // TODO: Load from GhostModelManager when available
-          runHistory: [],
+          // The runner's own runs and fatigue model (QA M5).
+          ...questInputs(),
         });
 
         if (result.errors.length > 0) {
