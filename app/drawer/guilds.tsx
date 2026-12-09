@@ -1,3 +1,4 @@
+import { CleanupsTab } from "@/components/guild/CleanupsTab";
 import { GuildTab } from "@/components/guild/GuildTab";
 import { g } from "@/components/guild/shared";
 import { SquadTab } from "@/components/guild/SquadTab";
@@ -16,11 +17,12 @@ import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-type Tab = "squad" | "guild" | "territory";
+type Tab = "squad" | "guild" | "territory" | "cleanups";
 const TABS: { key: Tab; label: string }[] = [
   { key: "squad", label: "Squad" },
   { key: "guild", label: "Guild" },
   { key: "territory", label: "Territory" },
+  { key: "cleanups", label: "Cleanups" },
 ];
 
 /**
@@ -109,6 +111,7 @@ export default function GuildsScreen() {
         {ready && tab === "squad" && <SquadTab state={squad} onChange={onSquadChange} />}
         {ready && tab === "guild" && <GuildTab state={guild} onChange={onGuildChange} goToSquad={() => setTab("squad")} />}
         {ready && tab === "territory" && <TerritoryTab state={territory} />}
+        {ready && tab === "cleanups" && <CleanupsTab squad={squad} />}
       </ScrollView>
     </Screen>
   );
