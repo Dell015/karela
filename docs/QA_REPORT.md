@@ -110,7 +110,7 @@ Status words: **Open** (not started), **Partly** (some done, see note), **Fixed*
 
 **C3. Gemini and weather keys ship inside the app. (Fixed 2026-12-09, needs the secrets set and a device test)** Two Edge Functions hold the keys: `supabase/functions/ani` builds every prompt on the server with Ani's rules, reads the athlete details from the profile, checks AI consent and allows 50 calls a day; `supabase/functions/weather` rounds the location to about 1 km and allows 150 calls a day. Calls are counted in `edge_calls` (`23_edge_calls.sql`). The app calls them through `services/edgeFunctions.ts`. *Still to do:* set `GEMINI_API_KEY` and `OPENWEATHER_API_KEY` in Edge Functions > Secrets, and replace the old Gemini key (it shipped inside earlier builds). Check git history for `.env` (section 3).
 
-**C4. Civic rewards can be farmed. (Fixed 2026-12-10, needs `30_`)**
+**C4. Civic rewards can be farmed. (Fixed 2026-12-10, `30_`)**
 The server sets the radius (`15_`), pays nothing until independent neighbours confirm (`18_`), counts reporters from the same squad or guild, or sent close together, as one, and limits paid reports a day. The last gap is closed by `30_`: every report needs its own photo, uploaded to the reporter's own folder in the private bucket and not used by another report. Owner decision 2026-10-11 still stands: no daily cap on sending reports; the same-area, same-day duplicate check still applies.
 
 **C5. Anyone can award themselves a run with a link. (Fixed 2026-10-11)**
@@ -191,7 +191,7 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 - **M1. Two GPS engines (Fixed).** Only the run screen starts `useLocationEngine`; Home uses a one-off approximate fix.
 - **M2. Performance on low-end Android (Partly, 2026-12-10).** The trail is one line per colour, and the drawn line now skips points under 4 m apart (the saved run keeps every fix). The 3D model is off Home and the summary opens by id, not a route in the URL. *Still to check on a low-end phone:* a 60-minute run stays smooth.
 - **M3. Time zones (Fixed).** Day keys use the phone's local date (`dayKey`); the remaining `toISOString()` calls are full timestamps. The server uses Philippine time throughout.
-- **M4. Speed quests are tracked by distance (Fixed 2026-12-10, needs `29_`).** Each speed quest now has a target pace (4 to 20 km/h, set by the server). Only runs that average at least that pace add their km; slower runs still count for distance quests. The quest text says so.
+- **M4. Speed quests are tracked by distance (Fixed 2026-12-10, `29_`).** Each speed quest now has a target pace (4 to 20 km/h, set by the server). Only runs that average at least that pace add their km; slower runs still count for distance quests. The quest text says so.
 - **M5. Adaptive features run on empty input (Fixed 2026-12-10).** The run screen gives Resonance the real ghost gap, and daily quest generation now gets the runner's last 4 weeks of runs and, from 3 runs on, their fitted fatigue model (`questInputs` in `GhostModelManager.ts`).
 - **M6. Stats are estimates shown as facts (Partly).** Calories now use body weight (1 kcal/kg/km) and are labelled as estimates; steps are still 1,310/km.
 - **M8. Robustness (Fixed 2026-12-10).** Levelling up happens on the server in the same write as the reward (`karela_award`), so the phone-side level-up and its lock are gone. The old phone-side XP, Gems, totals, streak and quest-progress writes (all refused by the server since `15_`/`20_`) are removed. `getMissions` returns the newest 200. A failed profile load shows AuthGate's retry screen.
@@ -302,7 +302,7 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Sign up with age 17: the form stops you.
 - [ ] Run for 30+ minutes: the trail still looks smooth and the map doesn't lag.
 
-**More QA fixes 2026-12-10** *(needs 29 and 30 applied)*
+**More QA fixes 2026-12-10** *(29 and 30 applied 2026-12-10)*
 - [ ] Get a weekly speed quest (it rotates in every third week). Walk 1 km slowly: the speed quest doesn't move, distance quests do. Run 1 km above the quest's pace: it moves.
 - [ ] Type a wrong password 5 times: the 6th try says to wait 30 seconds. The right password after the wait logs in, and the count resets.
 - [ ] Report a hazard: it still sends with its photo. Offline report: still arrives once when back online.
