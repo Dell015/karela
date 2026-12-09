@@ -1,3 +1,4 @@
+import type { IoniconName } from "@/services/iconName";
 import { Button, IconButton } from "@/components/ui/Button";
 import { DOCK_SPACE } from "@/components/DynamicDock";
 import { Card, ListGroup, ListRow, ProgressBar, Screen } from "@/components/ui";
@@ -37,6 +38,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { codeOf, messageOf } from "@/services/errorInfo";
 
 const XP_PER_LEVEL = 1000; // COMPUTATIONS.md: every level needs 1000 XP
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -97,14 +99,14 @@ export default function ProfilePage() {
     try {
       await action();
       await reloadProfile();
-    } catch (e: any) {
+    } catch (e) {
       if (e instanceof PermissionBlockedError) {
-        Alert.alert("Access needed", e.message, [
+        Alert.alert("Access needed", messageOf(e), [
           { text: "Not now", style: "cancel" },
           { text: "Open settings", onPress: openPhoneSettings },
         ]);
       } else {
-        Alert.alert("Photo not changed", e?.message ?? "Something went wrong. Try again.");
+        Alert.alert("Photo not changed", messageOf(e) ?? "Something went wrong. Try again.");
       }
     } finally {
       setPhotoBusy(false);
@@ -183,10 +185,10 @@ export default function ProfilePage() {
         "stats.bmi": Math.round((w / ((h / 100) * (h / 100))) * 100) / 100,
       });
       setShowEdit(false);
-    } catch (e: any) {
+    } catch (e) {
       // 23505: unique_violation on profiles.username
       setFormError(
-        e?.code === "23505"
+        codeOf(e) === "23505"
           ? "That username is taken. Try another one."
           : "Your changes weren't saved. Check your connection and try again.",
       );
@@ -334,7 +336,7 @@ export default function ProfilePage() {
                 accessibilityLabel={b.earned ? `${b.label}, earned` : `${b.label}, locked. ${b.hint}`}
               >
                 <View style={[s.badgeIcon, b.earned ? { borderColor: color, backgroundColor: KARELA.color.surfaceAlt } : s.badgeLocked]}>
-                  <Ionicons name={(b.earned ? b.icon : "lock-closed-outline") as any} size={20} color={b.earned ? color : KARELA.color.textFaint} />
+                  <Ionicons name={b.earned ? b.icon : "lock-closed-outline"} size={20} color={b.earned ? color : KARELA.color.textFaint} />
                 </View>
                 <Text style={[s.badgeLabel, !b.earned && { color: KARELA.color.textMuted }]}>{b.label}</Text>
                 {!b.earned && <Text style={s.badgeHint}>{b.hint}</Text>}
@@ -429,9 +431,9 @@ export default function ProfilePage() {
 
 // --- Small pieces ---
 
-const Metric = ({ icon, color, value, unit, label }: { icon: string; color: string; value: string; unit?: string; label: string }) => (
+const Metric = ({ icon, color, value, unit, label }: { icon: IoniconName; color: string; value: string; unit?: string; label: string }) => (
   <View style={s.metric}>
-    <Ionicons name={icon as any} size={18} color={color} />
+    <Ionicons name={icon} size={18} color={color} />
     <Text style={s.metricValue}>
       {value}
       {unit ? <Text style={s.metricUnit}> {unit}</Text> : null}

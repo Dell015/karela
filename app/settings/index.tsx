@@ -48,6 +48,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { messageOf } from "@/services/errorInfo";
 
 type LocationAccess = "always" | "while-using" | "denied" | "undetermined";
 
@@ -162,8 +163,8 @@ export default function SettingsScreen() {
     try {
       const json = await exportMyData(user.uid);
       await Share.share({ title: "My Karela data", message: json });
-    } catch (e: any) {
-      Alert.alert("Couldn't download your data", e?.message ?? "Try again.");
+    } catch (e) {
+      Alert.alert("Couldn't download your data", messageOf(e) ?? "Try again.");
     } finally {
       setBusy(null);
     }
@@ -185,8 +186,8 @@ export default function SettingsScreen() {
               await resetProgress(user.uid);
               await reloadProfile();
               Alert.alert("Progress reset", "You're back at level 1. Your next run starts a new history.");
-            } catch (e: any) {
-              Alert.alert("Reset didn't finish", e?.message ?? "Try again.");
+            } catch (e) {
+              Alert.alert("Reset didn't finish", messageOf(e) ?? "Try again.");
             } finally {
               setBusy(null);
             }
@@ -229,8 +230,8 @@ export default function SettingsScreen() {
       await changePassword(user.email, pwCurrent, pwNext);
       setPwOpen(false);
       Alert.alert("Password changed", "Use your new password the next time you log in.");
-    } catch (e: any) {
-      setPwError(e?.message ?? "Your password wasn't changed. Try again.");
+    } catch (e) {
+      setPwError(messageOf(e) ?? "Your password wasn't changed. Try again.");
     } finally {
       setPwSaving(false);
     }
@@ -249,8 +250,8 @@ export default function SettingsScreen() {
     try {
       await deleteAccount(user.uid);
       // Signing out sends the app back to the login screen (AuthGate).
-    } catch (e: any) {
-      setDelError(e?.message ?? "Your account wasn't deleted. Try again.");
+    } catch (e) {
+      setDelError(messageOf(e) ?? "Your account wasn't deleted. Try again.");
       setDeleting(false);
     }
   };
