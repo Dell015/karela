@@ -23,7 +23,7 @@
  */
 
 import { decode } from "base64-arraybuffer";
-import { logRequestError } from "../networkErrors";
+import { isTransientNetworkError, logRequestError } from "../networkErrors";
 import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../database/supabase/config";
 import { QuestEngine } from "./QuestEngine";
@@ -73,7 +73,8 @@ export type CivicRewardNote =
   | "not_independent"
   | "unpaid_category"
   | "daily_limit"
-  | "already_paid";
+  | "already_paid"
+  | "already_sent";
 
 export interface SubmitReportResult {
   success: boolean;
@@ -172,7 +173,13 @@ export const submitCivicReport = async (
   longitude: number,
   category: CivicCategory,
   photoUrl?: string,
-  deviceHeading?: number
+  deviceHeading?: number,
+  /**
+   * For reports sent later (services/civicOutbox.ts, 25_offline_civic_reports.sql):
+   * when the photo was taken, and the id made on the phone, so a retry is
+   * never counted twice.
+   */
+  sent?: { reportedAt: number; reportId: string },
 ): Promise<SubmitReportResult> => {
   const { data, error } = await supabase.rpc("submit_civic_report", {
     p_user_id: userId,
@@ -182,9 +189,12 @@ export const submitCivicReport = async (
     p_photo_url: photoUrl ?? null,
     p_device_heading: deviceHeading ?? null,
     p_epsilon_meters: CONSENSUS_CONFIG.EPSILON_METERS,
+    ...(sent ? { p_reported_at: new Date(sent.reportedAt).toISOString(), p_report_id: sent.reportId } : {}),
   });
 
   if (error) {
+    // No connection: the caller keeps the report and sends it later.
+    if (isTransientNetworkError(error)) return { success: false, error: "offline" };
     console.error("Civic report submission failed:", error);
     return { success: false, error: error.message };
   }
@@ -245,7 +255,9 @@ export const getNearbyNodes = async (
  */
 export const uploadCivicPhoto = async (
   userId: string,
-  fileUri: string
+  fileUri: string,
+  /** File name to use (the report id), so a retried upload replaces itself. */
+  name?: string,
 ): Promise<string | null> => {
   try {
     // Read the local file as base64, then convert to ArrayBuffer for upload
@@ -254,7 +266,7 @@ export const uploadCivicPhoto = async (
     });
     const arrayBuffer = decode(base64);
 
-    const filePath = `${userId}/${Date.now()}.jpg`;
+    const filePath = `${userId}/${name ?? Date.now()}.jpg`;
 
     const { error } = await supabase.storage
       .from("civic-photos")
@@ -264,13 +276,17 @@ export const uploadCivicPhoto = async (
       });
 
     if (error) {
-      console.error("Photo upload failed:", error);
-      return null;
+      // A retry of an upload that already finished: the photo is there.
+      const already = name && /already exists|duplicate|409/i.test(`${error.message} ${(error as { statusCode?: string }).statusCode ?? ""}`);
+      if (!already) {
+        logRequestError("Photo upload failed:", error);
+        return null;
+      }
     }
 
     return filePath;
   } catch (e) {
-    console.error("Photo upload error:", e);
+    logRequestError("Photo upload error:", e);
     return null;
   }
 };
