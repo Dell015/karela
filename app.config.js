@@ -3,6 +3,22 @@
 // environment (and from .env via the `env:` block in app.json / dotenv loading).
 // Any EXPO_PUBLIC_* variable in .env is available here as process.env.EXPO_PUBLIC_*
 
+// A cloud build has no .env (it's kept out of git), so the values must be set
+// in EAS for the build's environment (docs/BUILDING.md). Stop the build here
+// rather than ship an app that closes on launch (QA H8).
+if (process.env.EAS_BUILD) {
+  const missing = ["EXPO_PUBLIC_SUPABASE_URL", "EXPO_PUBLIC_SUPABASE_ANON_KEY"].filter((k) => !process.env[k]);
+  if (missing.length) {
+    throw new Error(
+      `Missing ${missing.join(", ")} for this EAS build. ` +
+        `Set them with "eas env:create" for the build's environment (docs/BUILDING.md).`,
+    );
+  }
+  if (!process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY) {
+    console.warn("EXPO_PUBLIC_GOOGLE_MAPS_API_KEY is not set: the map will be blank on Android.");
+  }
+}
+
 export default {
   expo: {
     name: "karela",
