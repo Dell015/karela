@@ -161,6 +161,8 @@ export default function Signup() {
           units: "metric",
           notifications: true,
           ai_consent: aniConsent,
+          // The server records when (28_signup_consent.sql).
+          terms_accepted: agreed,
         },
         createdAt: new Date().toISOString(),
       };
