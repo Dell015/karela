@@ -236,7 +236,7 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
               <Button label="Hand over leadership" variant="secondary" block
                 onPress={() => {
                   setPicked(null);
-                  confirm("Hand over leadership?", `${memberName(picked)} becomes the leader and you become a co-leader.`, "Hand over",
+                  confirm("Hand over leadership?", `${memberName(picked)} becomes the leader and you become a co-leader. Leadership can change hands once every ${rules.handover_days ?? 7} days.`, "Hand over",
                     () => apply("role", () => setSquadRole(picked.user_id, "leader")), false);
                 }} />
             )}

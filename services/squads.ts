@@ -40,6 +40,8 @@ export interface SquadRules {
   max_members: number;
   max_pending: number;
   rename_days: number;
+  /** Leadership can be handed over once every this many days (31_). */
+  handover_days?: number;
   rejoin_hours: number;
   shield_cost: number;
   shield_opens: string;
