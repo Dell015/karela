@@ -177,6 +177,16 @@ The app now sends the fixed 25 m radius, but the server still accepts any radius
 
 **S1. The RQ1 study couldn't be measured from the app. (Built 2026-12-09, needs device test)** The paper's analysis needs run starts (route completion rate), each saved run's predicted vs actual pace per minute (MAPE), a team-controlled study arm, and a Ghost history that survives a new phone. Now: a finished run is kept automatically when it passes the quality check (`keepCheck` in `services/runMath.ts`: 50 m, 2 minutes, mostly counted, 10 GPS fixes), with Discard for mistakes, and one Done button replaces "Save and finish" + "Save as ghost". The phone logs run starts offline and sends each kept run's one-minute paces, the AEDFM prediction and the Ghost type (`services/studyLog.ts`, `services/studyMath.ts`), with no coordinates. The team sets each participant's arm and start date on the server (`24_study_log.sql`); the app reads only which Ghost to use and no longer has a study option in Settings. A new phone rebuilds its Ghost history from the server. Enrolment and analysis queries: `docs/STUDY_GUIDE.md`. *Limits:* calibration learned on an old phone isn't restored; runs from before 24 have no segments.
 
+### 5.3c Paper features built 2026-12-09 (need device test)
+
+**P1. Report photos kept their GPS and phone details.** Now every civic photo and profile picture is redrawn from its pixels and saved as a new JPEG (`services/photoPrep.ts`), which drops EXIF (location, phone model, time). Report photos are capped at 1280 px, profile pictures at 512 px. *Check on a device:* download a report photo from the `civic-photos` bucket and confirm it has no GPS tags.
+
+**P2. Civic reports needed a connection.** Now a report is saved on the phone first (`services/civicOutbox.ts`, photo copied to app storage) and sent when online, at sign-in or when Karela comes back to the front. It keeps its capture time and a UUID, so a retry never counts twice (`25_offline_civic_reports.sql`). Reports older than the 72-hour window are refused, not counted late.
+
+**P3. Civic Quests weren't built.** The run map now offers a verified or aging hazard within 150 m of the planned route (or 300 m away with no route) as a checkpoint, and asks "Still there?" when you pass within 25 m; "Still there" re-confirms it (`services/civicQuests.ts`, `components/run/CivicQuestCard.tsx`). The hazard sheet has "Add to my route" too. No XP is attached.
+
+**P4. Discover a Group and cleanups weren't built.** Squad leaders can list the squad as open with an area; anyone can search open squads and ask to join (the leader still accepts; the invite code is never shown). New Cleanups tab: leaders and co-leaders plan a cleanup at a verified hazard within 3 km (day, time, note); anyone within 10 km sees it, taps "I'm going", and sees only how many are going (`26_groups_and_cleanups.sql`, `components/guild/CleanupsTab.tsx`). No XP or Gems.
+
 ### 5.4 Medium
 
 - **M1. Two GPS engines (Open).** Home and Run each start `useLocationEngine`.
@@ -221,7 +231,7 @@ Indoor mode, stride calibration, anti-cheat beyond speed (H4), Bayanihan Tiers 2
 | Page says (`website-v2/index.html`) | Now |
 | --- | --- |
 | "Tracking runs offline in SQLite and syncs ... Every event carries a UUID" | **True once tested on a device** (C7 built 2026-10-11) |
-| "Does it work offline? Fully, and it syncs when you're back online" | **Mostly**: runs now finish and sync offline (C7). Ani, the map tiles and civic reports still need a connection, and GPS stops when the screen locks (C6). Owner decides if "Fully" stays |
+| "Does it work offline? Fully, and it syncs when you're back online" | **Mostly**: runs now finish and sync offline (C7). Ani and the map tiles still need a connection (civic reports queue offline since 2026-12-09), and GPS stops when the screen locks (C6). Owner decides if "Fully" stays |
 | "Up to five 100 m Privacy Zones are never stored, even locally" | **True** (Settings > Privacy Zones) |
 | "account deletion completes within 72 hours" | **True once `08_` is run** (it's immediate) |
 | Civic reports "expire when they go stale" | **True once `06_` is run** |
@@ -279,6 +289,13 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Lock the screen mid-run, then force-close Karela from the recent apps: the notification goes; reopen the map: "You have an unsaved run" with the distance up to the force-close.
 - [ ] In Expo Go: a run still starts and records with the screen on; nothing crashes.
 - [ ] Location set to "While using the app" only: the run still records with the screen on.
+
+**Paper features** *(P1 to P4; 2 test accounts)*
+- [ ] Report a hazard, download its photo from Supabase Storage > `civic-photos`, open its properties: no GPS or camera details.
+- [ ] Airplane mode on: report a hazard, "Report saved on your phone" shows. Airplane mode off, bring Karela to the front: the report arrives once.
+- [ ] Place a route past a verified hazard: "Civic Quest nearby" shows; Add to route makes it a flag. Run past it: "Still there?" shows within 25 m. Check the card doesn't cover the run controls.
+- [ ] Squad leader: Settings > Open to new members, area "Caritan". Second account (no squad): Squad > Find a squad, search "carit", Ask to join; leader accepts.
+- [ ] Leader: Cleanups > Plan a cleanup at a verified hazard tomorrow 6 AM. Second account nearby: it shows, "I'm going" makes it 2 going. Leader cancels: it's gone for both.
 
 **Run tracking** *(still expected to fail)*
 - [ ] Ride a bike at 20 km/h: counted as running? *(H4)*
