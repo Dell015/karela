@@ -32,6 +32,9 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+/** A quest as the Home card shows it: name, percent done, XP. */
+type HomeQuest = { id: string; mission: string; progress: number; xp: number; frequency: string };
+
 export default function Dashboard() {
   const { profile, loading } = useAuth();
   const buffs = useBuffs();
@@ -47,7 +50,7 @@ export default function Dashboard() {
   const [currentAniAction, setCurrentAniAction] = useState(
     "Female_rig|female_IDLE",
   );
-  const [activeMissions, setActiveMissions] = useState<any[]>([]);
+  const [activeMissions, setActiveMissions] = useState<HomeQuest[]>([]);
 
   const isFocused = useIsFocused();
   // A single balanced reading, not navigation-grade GPS (QA M-3).

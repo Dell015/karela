@@ -36,6 +36,19 @@ const progressText = (type: string, current: number, target: number) =>
     ? `${current.toFixed(1)} / ${target.toFixed(1)} km`
     : `${Math.floor(current)} / ${Math.floor(target)}`;
 
+/** One quest as this screen shows it. */
+type QuestCard = {
+  id: string;
+  title: string;
+  description: string;
+  currentValue: number;
+  targetValue: number;
+  xpReward: number;
+  status: string;
+  type: string;
+  frequency: string;
+};
+
 export default function QuestsScreen() {
   const { user, profile, syncProgression } = useAuth();
 
@@ -45,7 +58,7 @@ export default function QuestsScreen() {
     "daily" | "weekly" | "monthly" | "limited"
   >("daily");
 
-  const [missions, setMissions] = useState<any[]>([]);
+  const [missions, setMissions] = useState<QuestCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [reward, setReward] = useState<{ id: string; xp: number; gems: number } | null>(null);
   const insets = useSafeAreaInsets();
@@ -85,7 +98,7 @@ export default function QuestsScreen() {
   }, [user?.uid, activeCategory, activeFreq]);
 
   // --- CLAIM LOGIC ---
-  const claimReward = async (mission: any) => {
+  const claimReward = async (mission: QuestCard) => {
     if (!user?.uid) return;
     try {
       const { xpAwarded, gemsAwarded } = await QuestEngine.claimQuest(
