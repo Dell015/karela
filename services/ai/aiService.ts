@@ -14,11 +14,10 @@ export const askAni = async (body: Record<string, unknown>): Promise<string> => 
 
 /**
  * Whether the person agreed to Ani sending their details to Google Gemini
- * (QA M-11). AuthContext sets it from profile.settings.ai_consent. Accounts
- * made before the split checkbox agreed to the old combined one, so only an
- * explicit "off" stops Gemini calls.
+ * (QA M-11, H9). AuthContext sets it from profile.settings.ai_consent; only
+ * an explicit yes counts, and it starts off until the profile has loaded.
  */
-let aiConsent = true;
+let aiConsent = false;
 export const setAiConsent = (on: boolean) => {
   aiConsent = on;
 };

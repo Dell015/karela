@@ -293,7 +293,7 @@ export default function SettingsScreen() {
   const version = Constants.expoConfig?.version ?? "";
 
   // QA M-11: Ani's use of Google Gemini is a separate, optional choice.
-  const aniOn = profile?.settings?.ai_consent !== false;
+  const aniOn = profile?.settings?.ai_consent === true;
   const [aniBusy, setAniBusy] = useState(false);
   const setAni = async (on: boolean) => {
     if (!user || !profile) return;
