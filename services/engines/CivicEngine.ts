@@ -26,7 +26,6 @@ import { decode } from "base64-arraybuffer";
 import { isTransientNetworkError, logRequestError } from "../networkErrors";
 import * as FileSystem from "expo-file-system/legacy";
 import { supabase } from "../database/supabase/config";
-import { QuestEngine } from "./QuestEngine";
 
 // ============================================================
 // TYPES
@@ -201,19 +200,7 @@ export const submitCivicReport = async (
 
   const result = data as SubmitReportResult;
 
-  // Sync to quest engine ONLY if the report was actually accepted.
-  // submit_civic_report returns { error: 'duplicate_report' } with no `success`
-  // field and inserts nothing, yet PostgREST reports no transport error — so an
-  // unconditional sync would credit civic progress for a rejected report.
-  // With 15 the server adds civic quest progress itself (result.reward).
-  if (result?.success && !result.reward) {
-    try {
-      await QuestEngine.syncCivicProgress(userId);
-    } catch (e) {
-      console.warn("Civic quest sync failed (non-fatal):", e);
-    }
-  }
-
+  // Civic quest progress is added by the server with the reward (15_).
   return result;
 };
 
@@ -291,25 +278,44 @@ export const uploadCivicPhoto = async (
   }
 };
 
+export type ReconfirmResult =
+  | { ok: true }
+  | { ok: false; reason: "too_far" | "already_today" | "daily_limit" | "not_active" | "error"; meters?: number; limit?: number };
+
 /**
- * Reconfirms a verified/aging node ("Still There" tap during a run).
- * Resets the confidence decay timer.
+ * "Still there" on a verified or aging hazard: resets its decay. The server
+ * counts it only within 50 m of the hazard, once per hazard per day, and 20
+ * times a day per user (27_reconfirm_limits.sql). The position is checked,
+ * not stored.
  */
 export const reconfirmNode = async (
   nodeId: string,
-  userId: string
-): Promise<boolean> => {
+  userId: string,
+  at: { latitude: number; longitude: number } | null,
+): Promise<ReconfirmResult> => {
   const { data, error } = await supabase.rpc("reconfirm_civic_node", {
     p_node_id: nodeId,
     p_user_id: userId,
+    p_latitude: at?.latitude ?? null,
+    p_longitude: at?.longitude ?? null,
   });
-
   if (error) {
-    console.error("Reconfirmation failed:", error);
-    return false;
+    logRequestError("Reconfirmation failed:", error);
+    return { ok: false, reason: "error" };
   }
+  return data as ReconfirmResult;
+};
 
-  return data === true;
+/** What to tell the user when a "Still there" didn't count. */
+export const reconfirmMessage = (r: ReconfirmResult): string | null => {
+  if (r.ok) return null;
+  switch (r.reason) {
+    case "too_far": return `Get within ${r.meters ?? 50} m of it to confirm it's still there.`;
+    case "already_today": return "You already confirmed this one today.";
+    case "daily_limit": return `You've confirmed ${r.limit ?? 20} hazards today. Try again tomorrow.`;
+    case "not_active": return "This hazard is no longer on the map.";
+    default: return "Couldn't send that. Check your connection.";
+  }
 };
 
 /**
