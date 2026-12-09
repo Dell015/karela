@@ -59,6 +59,29 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
     stepsAvailableRef.current = stepsAvailable;
     stepSamplesRef.current = stepsAvailable ? [{ t: Date.now(), steps: 0 }] : [];
   }, [stepsAvailable]);
+  // This run's steps (QA M6): the counter's value when the run started, and
+  // whether it stopped at any point (then the count is incomplete).
+  const runStepBaseRef = useRef(0);
+  const runStepsGapRef = useRef(false);
+  const stepCountRef = useRef(stepCount);
+  useEffect(() => {
+    stepCountRef.current = stepCount;
+  }, [stepCount]);
+  useEffect(() => {
+    if (isRacing) {
+      runStepBaseRef.current = stepCount;
+      runStepsGapRef.current = !stepsAvailable;
+    }
+    // Only when a run starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRacing]);
+  useEffect(() => {
+    if (isRacingRef.current && !stepsAvailable) runStepsGapRef.current = true;
+  }, [stepsAvailable]);
+  /** Steps counted since the run started, or null if the counter wasn't on the whole time. */
+  const runSteps = (): number | null =>
+    runStepsGapRef.current ? null : Math.max(0, stepCountRef.current - runStepBaseRef.current);
+
   useEffect(() => {
     if (!stepsAvailableRef.current || stepCount <= 0) return;
     const now = Date.now();
@@ -337,5 +360,6 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
     compassHeading,
     gpsAccuracy,
     setPath,
+    runSteps,
   };
 };

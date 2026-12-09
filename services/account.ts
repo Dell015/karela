@@ -3,6 +3,7 @@ import { supabase } from "@/services/database/supabase/config";
 import { clearLocalSettings, getLocalSettings } from "@/services/localSettings";
 import { deleteAllProfilePhotos } from "@/services/profilePhoto";
 import { cancelDailyReminder } from "@/services/reminders";
+import { forgetRunSteps } from "@/services/runSteps";
 
 /**
  * Account actions behind the Settings screen. Each one throws an Error whose
@@ -17,6 +18,7 @@ const wipeLocalRuns = () => {
   db.execSync("DROP TABLE IF EXISTS daily_missions");
   db.execSync("DROP TABLE IF EXISTS run_outbox");
   db.execSync("DROP TABLE IF EXISTS run_points");
+  forgetRunSteps();
   initDatabase();
 };
 

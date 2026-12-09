@@ -25,6 +25,7 @@ import { Screen } from "@/components/ui/Screen";
 import { HoldButton } from "@/components/motion/HoldButton";
 import { Countdown } from "@/components/run/Countdown";
 import { NodeDetailModal } from "@/components/NodeDetailModal";
+import { saveRunSteps } from "@/services/runSteps";
 import { CivicQuestCard } from "@/components/run/CivicQuestCard";
 import { nextQuestOffer, passingQuest } from "@/services/civicQuests";
 import { useAuth } from "@/context/AuthContext";
@@ -138,6 +139,7 @@ export default function MapScreen() {
     ghostPosition,
     ghostDistance,
     isRacing,
+    runSteps,
     currentLocation,
     currentSpeed,
     compassHeading,
@@ -372,6 +374,9 @@ export default function MapScreen() {
     resetRunClock();
     runIdRef.current = null;
     if (!id) return;
+    // The phone's step count for this run, if the counter was on throughout (QA M6).
+    const steps = runSteps();
+    if (steps !== null) saveRunSteps(id, steps);
     try {
       await endRun(id, meters, seconds, path);
     } catch (e) {
@@ -962,6 +967,8 @@ export default function MapScreen() {
           return (
             <Marker
               key={point.id}
+              // Static picture: don't redraw it every frame (QA M2).
+              tracksViewChanges={false}
               draggable={Platform.OS === "android"}
               coordinate={{ latitude: point.latitude, longitude: point.longitude }}
               // Bottom of the pin = the spot (matches the placement indicator).
@@ -1007,7 +1014,9 @@ export default function MapScreen() {
         {/* CIVIC NODE MARKERS */}
         {nearbyNodes.map((node) => (
           <Marker
-            key={node.id}
+            // Keyed by status too, so a changed badge is drawn once more (QA M2).
+            key={`${node.id}_${node.status}`}
+            tracksViewChanges={false}
             coordinate={{ latitude: node.latitude, longitude: node.longitude }}
             anchor={{ x: 0.5, y: 0.5 }}
             zIndex={400}

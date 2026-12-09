@@ -14,6 +14,8 @@ import {
   formatPace,
   shortDate,
 } from "@/services/runAnalytics";
+import { getRunSteps } from "@/services/runSteps";
+import { stepsForRuns } from "@/services/runStepsMath";
 import { getEffectiveStreak } from "@/services/streakService";
 import { KARELA } from "@/styles/designSystem";
 import { ProgressScreenUI as ui } from "@/styles/progressScreenStyle";
@@ -28,8 +30,6 @@ const PERIODS = [
   { days: 30, label: "30 days" },
 ];
 
-/** Steps are an estimate from distance (COMPUTATIONS.md). */
-const STEPS_PER_KM = 1310;
 
 export default function ProgressScreen() {
   const router = useRouter();
@@ -61,6 +61,13 @@ export default function ProgressScreen() {
   );
 
   const stats = useMemo(() => (runs ? analyzeRuns(runs, period) : null), [runs, period]);
+  // Steps: the phone's count for each run where there is one (QA M6).
+  const steps = useMemo(() => {
+    if (!runs) return null;
+    const start = lastNDays(period)[0];
+    const inRange = runs.filter((r) => new Date(r.completed_at) >= start);
+    return stepsForRuns(inRange, getRunSteps(inRange.map((r) => r.id)));
+  }, [runs, period]);
   const month = useMemo(() => (runs ? analyzeRuns(runs, 30) : null), [runs]);
   const streak = getEffectiveStreak(profile?.stats);
 
@@ -122,7 +129,7 @@ export default function ProgressScreen() {
                 </View>
                 <View style={ui.statCardRow}>
                   <SmallStat icon={<MaterialCommunityIcons name="fire" size={18} color={KARELA.color.civic} />} label="Calories, est." value={Math.round(stats.calories).toLocaleString()} />
-                  <SmallStat icon={<MaterialCommunityIcons name="shoe-print" size={16} color={KARELA.vibrant.neonTeal} />} label="Steps, est." value={Math.round(stats.totalKm * STEPS_PER_KM).toLocaleString()} />
+                  <SmallStat icon={<MaterialCommunityIcons name="shoe-print" size={16} color={KARELA.vibrant.neonTeal} />} label={steps?.estimated ? "Steps, est." : "Steps"} value={(steps?.steps ?? 0).toLocaleString()} />
                 </View>
               </View>
             </View>
