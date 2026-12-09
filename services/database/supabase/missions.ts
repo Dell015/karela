@@ -52,6 +52,9 @@ export const addMission = async (
   if (error) throw error;
 };
 
+/** More than any screen shows; active quests are a handful a day. */
+const MISSION_LIMIT = 200;
+
 /**
  * Fetches a user's missions filtered by status/category/frequency.
  */
@@ -64,7 +67,8 @@ export const getMissions = async (
   if (filters.category) q = q.eq("category", filters.category);
   if (filters.frequency) q = q.eq("frequency", filters.frequency);
 
-  const { data, error } = await q;
+  // Newest first, capped: a long-time user can have thousands of old quests.
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(MISSION_LIMIT);
   if (error) throw error;
   return (data || []) as MissionRow[];
 };
@@ -81,22 +85,6 @@ export const updateMission = async (
     .update(updates)
     .eq("id", missionId);
   if (error) throw error;
-};
-
-/**
- * Adds run distance (km) to all active distance-type missions for a user.
- */
-export const syncRunToMissions = async (uid: string, runKm: number) => {
-  const active = await getMissions(uid, { status: "active" });
-  const distanceMissions = active.filter((m) => m.type === "distance");
-
-  await Promise.all(
-    distanceMissions.map((m) =>
-      updateMission(m.id, {
-        current_value: Number((Number(m.current_value || 0) + runKm).toFixed(2)),
-      })
-    )
-  );
 };
 
 /**

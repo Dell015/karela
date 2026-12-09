@@ -595,63 +595,6 @@ export const QuestEngine = {
   },
 
   /**
-   * Syncs a completed run to all active distance/speed missions.
-   * Called by the run tracker after a run finishes.
-   */
-  syncRunProgress: async (
-    userId: string,
-    runDistanceKm: number,
-    avgSpeedKmh?: number
-  ): Promise<number> => {
-    const activeMissions = await getMissions(userId, { status: "active" });
-    let updatedCount = 0;
-
-    for (const mission of activeMissions) {
-      let shouldUpdate = false;
-      let newValue = Number(mission.current_value || 0);
-
-      if (mission.type === "distance" || mission.type === "speed") {
-        // Distance missions: add km
-        newValue += runDistanceKm;
-        shouldUpdate = true;
-      } else if (mission.type === "streak") {
-        // Streak missions: increment run count
-        newValue += 1;
-        shouldUpdate = true;
-      }
-
-      if (shouldUpdate) {
-        await updateMission(mission.id, {
-          current_value: Number(newValue.toFixed(2)),
-        });
-        updatedCount++;
-      }
-    }
-
-    return updatedCount;
-  },
-
-  /**
-   * Syncs a civic report to all active civic missions.
-   * Called by the CivicEngine after a successful report submission.
-   */
-  syncCivicProgress: async (userId: string): Promise<number> => {
-    const activeMissions = await getMissions(userId, { status: "active" });
-    let updatedCount = 0;
-
-    const civicMissions = activeMissions.filter((m) => m.type === "civic");
-    for (const mission of civicMissions) {
-      const newValue = Number(mission.current_value || 0) + 1;
-      await updateMission(mission.id, {
-        current_value: newValue,
-      });
-      updatedCount++;
-    }
-
-    return updatedCount;
-  },
-
-  /**
    * Gets quest completion stats for the dashboard widget.
    */
   getCompletionStats: async (
