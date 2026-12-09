@@ -195,7 +195,7 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 - **M5. Adaptive features run on empty input (Fixed 2026-12-10).** The run screen gives Resonance the real ghost gap, and daily quest generation now gets the runner's last 4 weeks of runs and, from 3 runs on, their fitted fatigue model (`questInputs` in `GhostModelManager.ts`).
 - **M6. Stats are estimates shown as facts (Partly).** Calories now use body weight (1 kcal/kg/km) and are labelled as estimates; steps are still 1,310/km.
 - **M8. Robustness (Fixed 2026-12-10).** Levelling up happens on the server in the same write as the reward (`karela_award`), so the phone-side level-up and its lock are gone. The old phone-side XP, Gems, totals, streak and quest-progress writes (all refused by the server since `15_`/`20_`) are removed. `getMissions` returns the newest 200. A failed profile load shows AuthGate's retry screen.
-- **M9. Accessibility (Partly).** 83 labels and roles now (was 0), and the new screens are labelled. Older screens and colour-only states (ghost ahead/behind) remain.
+- **M9. Accessibility (Fixed 2026-12-10, needs a TalkBack check).** Every screen with buttons has labels and roles. The ghost line on the run screen says "Ghost 40 m ahead/behind" in words and now uses its own arrow for each state, so nothing relies on colour alone. Ani's home card is a labelled button, and the background grain is hidden from screen readers. *Check on a phone:* TalkBack through Home, Run, Quests, Squad and Settings.
 - **M10. Routing uses the public OSRM demo server (Open).**
 - **M11. Auth hardening (Fixed 2026-12-10).** After 5 wrong passwords in a row, login waits 30 s, doubling to at most 5 minutes, and the count survives a restart (`services/loginThrottle.ts`). Supabase's own rate limit gets a plain message. Weather already follows the phone's location; Tuguegarao is only the fallback until GPS answers.
 - **M12. No app tests (Fixed).** `npm test` runs 88 Jest tests (ghost engine, run maths, Civic Quests, cleanup times, login lockout). SQL tests are in `supabase/tests`.
@@ -206,8 +206,8 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 
 ### 5.5 Low
 
-- **L1. Unused code (Partly).** Still there: `NotificationService.updateRaceWidget` (never called) and `app/dashboard/character_creation.tsx` (kept for the planned character creator). Removed: `components/AvatarView.tsx`, `services/QuestGenerator.ts`, `hooks/useQuestEngine.ts`, sample-data seeders, unused styles, client-side gem prices.
-- **L2. (Partly)** `console.log` is down to the developer-only screens (Ani's demo reply, character creation). About 75 `any` remain.
+- **L1. Unused code (Fixed 2026-12-10).** Kept on purpose: `app/dashboard/character_creation.tsx`, for the planned character creator. Removed: the race-widget notification code, the unused SQLite mission cache, `components/AvatarView.tsx`, `services/QuestGenerator.ts`, `hooks/useQuestEngine.ts`, sample-data seeders, unused styles, client-side gem prices.
+- **L2. (Fixed 2026-12-10)** `console.log` is only on developer screens. `any` went from about 70 to 4: profiles, stats, quests, routes, locations, SQLite rows and icon names are typed, and caught errors are read with `services/errorInfo.ts`. The 4 left are in the 3D model (`AniModel.tsx`, `character_creation.tsx`) and one animated text prop (`kit.tsx`), where the libraries give no usable types.
 - **L3. (Fixed 2026-12-10)** One distance function, `calculateDistance` in `services/tracker/geoUtils.ts`; the four copies now use it.
 - **L5. Two ghost systems (Fixed 2026-12-08).** Every tier (adaptive, best run, Ani Pacer) is now one distance-over-time target in `services/tracker/GhostEngine.ts` (see `docs/GHOST_ROUTE_INDEPENDENCE_LOG.md`).
 - **L6. The ghost replayed from its own start point (Fixed 2026-12-08).** The ghost no longer follows an old route; it is placed on today's flags or trail.
