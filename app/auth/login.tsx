@@ -3,6 +3,8 @@ import { Button } from "@/components/ui/Button";
 import { Screen } from "@/components/ui/Screen";
 import { Stack, useRouter } from "expo-router";
 import React, { useState } from "react";
+import { clearLoginFailures, loginWaitMs, recordLoginFailure } from "@/services/loginThrottle";
+import { waitLabel } from "@/services/loginThrottleMath";
 import {
     Alert,
     Image,
@@ -65,14 +67,21 @@ export default function Login() {
       return;
     }
 
+    // Too many wrong passwords in a row: wait first (QA M11).
+    const wait = await loginWaitMs();
+    if (wait > 0) {
+      Alert.alert("Too many tries", `For your account's safety, wait ${waitLabel(wait)}, then try again. Forgot password can reset it.`);
+      return;
+    }
+
     setLoading(true);
 
     try {
       setUnconfirmed(false);
       await signIn(cleanEmail, password);
+      await clearLoginFailures();
       router.replace("/drawer/dashboard");
     } catch (error: any) {
-      console.error(error);
       let errorMessage = "Invalid email or password.";
 
       const msg = (error?.message || "").toLowerCase();
@@ -81,7 +90,15 @@ export default function Login() {
         errorMessage =
           "Please verify your email before logging in. Check your inbox (and spam folder) for the confirmation link.";
       } else if (msg.includes("invalid login credentials")) {
-        errorMessage = "Incorrect email or password.";
+        await recordLoginFailure();
+        const next = await loginWaitMs();
+        errorMessage = next > 0
+          ? `Incorrect email or password. Wait ${waitLabel(next)} before trying again, or use Forgot password.`
+          : "Incorrect email or password.";
+      } else if (msg.includes("rate limit") || error?.status === 429) {
+        errorMessage = "Too many tries from this phone. Wait a few minutes, then try again.";
+      } else if (msg.includes("network") || msg.includes("fetch")) {
+        errorMessage = "Couldn't reach Karela. Check your connection and try again.";
       }
 
       Alert.alert("Couldn't log in", errorMessage);
