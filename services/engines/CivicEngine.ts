@@ -194,8 +194,9 @@ export const submitCivicReport = async (
   if (error) {
     // No connection: the caller keeps the report and sends it later.
     if (isTransientNetworkError(error)) return { success: false, error: "offline" };
-    console.error("Civic report submission failed:", error);
-    return { success: false, error: error.message };
+    logRequestError("Civic report submission failed:", error);
+    // The server's own words ("Take a photo of the issue...") reach the user.
+    return { success: false, error: "refused", message: error.message };
   }
 
   const result = data as SubmitReportResult;
