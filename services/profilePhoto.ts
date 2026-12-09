@@ -1,5 +1,6 @@
 import { decode } from "base64-arraybuffer";
 import * as ImagePicker from "expo-image-picker";
+import { cleanPhoto } from "@/services/photoPrep";
 import { Linking } from "react-native";
 
 import { supabase } from "@/services/database/supabase/config";
@@ -33,9 +34,8 @@ const pick = async (source: PhotoSource) => {
     mediaTypes: ["images"],
     allowsEditing: true,
     aspect: [1, 1],
-    quality: 0.5,
-    base64: true,
-    exif: false, // no GPS or camera details leave the phone
+    quality: 0.9,
+    exif: false,
   };
 
   if (source === "camera") {
@@ -67,9 +67,11 @@ export const changeProfilePhoto = async (
   const result = await pick(source);
   const asset = result.canceled ? null : result.assets?.[0];
   if (!asset) return null;
-  if (!asset.base64) throw new Error("Couldn't read that photo. Try another one.");
+  // Redrawn without GPS or camera details, 512 px square (services/photoPrep.ts).
+  const clean = await cleanPhoto(asset, { maxSide: 512, compress: 0.7, base64: true });
+  if (!clean.base64) throw new Error("Couldn't read that photo. Try another one.");
 
-  const bytes = decode(asset.base64);
+  const bytes = decode(clean.base64);
   if (bytes.byteLength > MAX_BYTES) {
     throw new Error("That photo is too large. Crop it smaller or pick another one.");
   }
