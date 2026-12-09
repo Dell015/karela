@@ -34,6 +34,8 @@ looking for something each file creates.
 | `22_sector_gems.sql` | Yes | migration record 2026-12-09; one `finish_run` left, sector cap and old-app call tested in a rolled-back transaction |
 | `23_edge_calls.sql` | Yes | migration record 2026-12-09 |
 | `24_study_log.sql` | Yes | migration record 2026-12-09 (16 SQL checks in `tests/t24.mjs`) |
+| `25_offline_civic_reports.sql` | Yes | migration record 2026-12-09; offline report, retry, same-day duplicate, 4-day-old and old-app call tested in a rolled-back transaction |
+| `26_groups_and_cleanups.sql` | Yes | migration record 2026-12-09; 17 checks (listing, search, plan, join/leave, cancel, refusals, table closed to users) in a rolled-back transaction |
 
 Edge Functions deployed 2026-12-09: `ani`, `weather` (from `supabase/functions/`, JWT required). Secrets they need: `GEMINI_API_KEY`, `OPENWEATHER_API_KEY`.
 
