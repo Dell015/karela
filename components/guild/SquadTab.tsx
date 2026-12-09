@@ -11,22 +11,28 @@ import {
   contributeShield,
   createSquad,
   disbandSquad,
+  getMySquadListing,
   isAtRisk,
+  listOpenSquads,
   leaveSquad,
   memberName,
   newSquadCode,
+  OpenSquad,
   previewSquad,
   removeSquadMember,
+  requestJoinOpenSquad,
   requestJoinSquad,
   respondJoinRequest,
+  setSquadListing,
   setSquadRole,
+  SquadListing,
   SquadMember,
   SquadPreview,
   SquadState,
   updateSquad,
 } from "@/services/squads";
 import { KARELA } from "@/styles/designSystem";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Share, StyleSheet, Text, View } from "react-native";
 
 const SHIELD_STEPS = [20, 50, 100];
@@ -48,6 +54,21 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
   const [shieldFor, setShieldFor] = useState<SquadMember | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [newName, setNewName] = useState(state.squad?.name ?? "");
+  const [listing, setListing] = useState<SquadListing | null>(null);
+  const [area, setArea] = useState("");
+
+  // Discover a Group: load this squad's listing when the settings open.
+  useEffect(() => {
+    if (!settingsOpen) return;
+    getMySquadListing()
+      .then((l) => { setListing(l); setArea(l?.area ?? ""); })
+      .catch(() => {});
+  }, [settingsOpen]);
+
+  const saveListing = async (open: boolean) => {
+    const next = await run("listing", () => setSquadListing(open, area), "Not saved");
+    if (next) { setListing(next); setArea(next.area ?? ""); }
+  };
 
   if (!state.squad) return <NoSquad state={state} apply={apply} busy={busy} />;
 
@@ -281,6 +302,21 @@ export const SquadTab = ({ state, onChange }: { state: SquadState; onChange: (s:
         />
         <View style={{ marginTop: KARELA.space.lg }}>
           <SettingsRow
+            icon="search-outline"
+            label="Open to new members"
+            sublabel="Shows the squad in Find a squad. You still say yes to each request."
+            toggle={{ value: !!listing?.is_open, onChange: saveListing }}
+          />
+          {listing?.is_open && (
+            <View style={{ paddingVertical: KARELA.space.sm }}>
+              <Field label="Area (optional)" value={area} onChangeText={setArea} maxLength={40}
+                placeholder="For example: Caritan Sur" />
+              <Button label="Save area" size="sm" variant="secondary" style={{ marginTop: KARELA.space.sm }}
+                loading={busy === "listing"} disabled={area.trim() === (listing.area ?? "")}
+                onPress={() => saveListing(true)} />
+            </View>
+          )}
+          <SettingsRow
             icon="people-outline"
             label="Members can share the code"
             sublabel="Off: only you and co-leaders see it"
@@ -340,6 +376,8 @@ const NoSquad = ({
         other&apos;s streaks, and when one is at risk the squad can chip in Gems to shield it.
       </Text>
 
+      <DiscoverSquads apply={apply} busy={busy} />
+
       <Block icon="ticket" title="Join with a code">
         <Field
           label="Invite code"
@@ -385,7 +423,65 @@ const NoSquad = ({
   );
 };
 
+/** Discover a Group: open squads with room, searchable by name or area. */
+const DiscoverSquads = ({
+  apply,
+  busy,
+}: {
+  apply: (key: string, fn: () => Promise<SquadState>, failTitle?: string) => Promise<SquadState | null>;
+  busy: string | null;
+}) => {
+  const [search, setSearch] = useState("");
+  const [squads, setSquads] = useState<OpenSquad[] | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  // Search after a short pause in typing, not on every letter.
+  useEffect(() => {
+    let live = true;
+    const t = setTimeout(() => {
+      listOpenSquads(search)
+        .then((list) => { if (live) { setSquads(list); setFailed(false); } })
+        .catch(() => { if (live) setFailed(true); });
+    }, search ? 400 : 0);
+    return () => { live = false; clearTimeout(t); };
+  }, [search]);
+
+  return (
+    <Block icon="squad" title="Find a squad">
+      <Field label="Search by name or area" value={search} onChangeText={setSearch} maxLength={40}
+        placeholder="For example: Carig" autoCorrect={false} />
+      {failed && <Text style={g.empty}>Couldn&apos;t load squads. Check your connection.</Text>}
+      {!failed && squads?.length === 0 && (
+        <Text style={g.empty}>
+          {search.trim() ? "No open squads match that." : "No squads are open right now. Ask a friend for a code, or start one."}
+        </Text>
+      )}
+      {squads?.map((q) => (
+        <View key={q.id} style={s.openRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[g.body, g.strong]} numberOfLines={1}>{q.name}</Text>
+            <Text style={g.muted} numberOfLines={1}>
+              {q.area ? `${q.area} · ` : ""}{q.members} of {q.max_members} members · {Number(q.xp).toLocaleString()} XP
+            </Text>
+          </View>
+          <Button label="Ask to join" size="sm" variant="secondary" loading={busy === `open-${q.id}`}
+            onPress={() => apply(`open-${q.id}`, () => requestJoinOpenSquad(q.id), "Request not sent")} />
+        </View>
+      ))}
+    </Block>
+  );
+};
+
 const s = StyleSheet.create({
+  openRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: KARELA.space.md,
+    marginTop: KARELA.space.md,
+    paddingTop: KARELA.space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: KARELA.glass.edge,
+  },
   header: { flexDirection: "row", alignItems: "center", gap: KARELA.space.md },
   squadName: { ...KARELA.text.title, color: KARELA.color.textPrimary },
   codeBox: {
