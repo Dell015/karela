@@ -75,7 +75,7 @@ export const setStats = async (
  */
 export const subscribeToProfile = (
   userId: string,
-  onChange: (profile: any) => void
+  onChange: (profile: Record<string, unknown>) => void
 ) => {
   const channel = supabase
     .channel(`profile:${userId}:${Math.random().toString(36).slice(2)}`)

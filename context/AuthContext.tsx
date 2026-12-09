@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { AppState } from "react-native";
+import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../services/database/supabase/config";
 import {
     EDITABLE_STATS,
@@ -48,11 +49,14 @@ export interface UserProfile {
     last_monthly_reset?: string;
     /** "YYYY-MM-DD", latest Freeze/Repair/Shield day (server, migration 10). */
     streak_protected_through?: string;
+    /** First-week quests: days done and the day the last one was given (15_). */
+    onboarding_day_completed?: number;
+    onboarding_last_assigned?: string;
   };
   settings: {
     units: "metric" | "imperial";
     notifications: boolean;
-    /** Ani may send details to Google Gemini (QA M-11). Missing means yes (older accounts). */
+    /** Ani may send details to Google Gemini (QA M-11, H9). Only true is consent. */
     ai_consent?: boolean;
   };
   createdAt: string;
@@ -115,8 +119,21 @@ const DEFAULT_STATS = {
   last_monthly_reset: "",
 };
 
+/** A profiles row as Supabase returns it; older rows can miss fields. */
+type ProfileRow = {
+  id: string;
+  email?: string | null;
+  display_name?: string | null;
+  username?: string;
+  is_verified?: boolean | null;
+  profile_picture?: string;
+  stats?: Partial<UserProfile["stats"]> | null;
+  settings?: UserProfile["settings"] | null;
+  created_at: string;
+};
+
 // Maps a Supabase profiles row → the app's UserProfile shape.
-const mapRowToProfile = (row: any): UserProfile => ({
+const mapRowToProfile = (row: ProfileRow): UserProfile => ({
   uid: row.id,
   email: row.email || "",
   displayName: row.display_name || "New Strider",
@@ -162,9 +179,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           (EDITABLE_STATS as readonly string[]).includes(k) && (row.stats || {})[k] === undefined,
       );
       if (missingKeys.length > 0) {
-        const patch: Record<string, any> = {};
+        const patch: Record<string, unknown> = {};
         missingKeys.forEach((k) => {
-          patch[k] = (DEFAULT_STATS as any)[k];
+          patch[k] = (DEFAULT_STATS as Record<string, unknown>)[k];
         });
         try {
           await setStats(uid, patch);
@@ -211,7 +228,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     let disposed = false;
     let sessionSeq = 0;
 
-    const handleSession = async (session: any) => {
+    const handleSession = async (session: Session | null) => {
       const seq = ++sessionSeq;
 
       if (session?.user) {
@@ -251,7 +268,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         // Realtime profile subscription (replaces Firestore onSnapshot)
         if (unsubscribeProfile) unsubscribeProfile();
         unsubscribeProfile = subscribeToProfile(su.id, (row) => {
-          const mapped = mapRowToProfile(row);
+          const mapped = mapRowToProfile(row as ProfileRow);
           setProfile(mapped);
         });
       } else {
