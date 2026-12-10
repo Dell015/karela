@@ -71,10 +71,11 @@ export const exportMyData = async (uid: string): Promise<string> => {
     const { data, error } = await supabase.from(table).select("*").eq("user_id", uid);
     return error ? undefined : data;
   };
-  const [purchases, items, protectedDays] = await Promise.all([
+  const [purchases, items, protectedDays, healthLimits] = await Promise.all([
     optional("purchases"),
     optional("user_items"),
     optional("streak_protections"),
+    optional("health_limits"),
   ]);
   const squad = await supabase.rpc("get_my_squad");
   const { privacyZones } = await getLocalSettings();
@@ -92,6 +93,7 @@ export const exportMyData = async (uid: string): Promise<string> => {
       shop_purchases: purchases,
       owned_items: items,
       protected_streak_days: protectedDays,
+      health_limits: healthLimits,
       squad: squad.error || !squad.data?.squad
         ? null
         : { name: squad.data.squad.name, role: squad.data.my_role },

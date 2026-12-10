@@ -35,29 +35,3 @@ export const summarizeRunForAI = async (runData: RunForAI) => {
     return "Run saved. Ani couldn't write a recap this time.";
   }
 };
-
-const FALLBACK_QUEST = () => ({
-  id: `fail_${Date.now()}`,
-  title: "Steady 2 km",
-  description: "A steady 2 km at your own pace.",
-  goalDistance: 2000,
-  goalSpeed: 6.5,
-  rewardXP: 50,
-});
-
-export const generateAniQuest = async (_userProfile: unknown, runHistory: { distance?: number }[] = []) => {
-  if (!aiConsent) return FALLBACK_QUEST();
-  try {
-    // The server reads level, weight, age and notes from the profile.
-    const avgDistance = runHistory.length
-      ? Math.round(runHistory.reduce((a, r) => a + (r.distance || 2000), 0) / runHistory.length)
-      : null;
-    const text = await askAni({ task: "quest", avgDistance });
-    const cleanJson = text.replace(/```json|```/g, "").trim();
-    return JSON.parse(cleanJson);
-    
-  } catch (error) {
-    console.error("Ani Quest Gen Error:", error);
-    return FALLBACK_QUEST();
-  }
-};

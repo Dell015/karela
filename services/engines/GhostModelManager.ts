@@ -190,21 +190,6 @@ export const getGhost = (options: { studyGroup?: StudyGroup } = {}): GhostResult
 };
 
 /**
- * What quest generation needs (QA M5): the last 4 weeks of runs, and the
- * fitted fatigue model once there are 3 or more (the same rule the Ghost
- * uses). Without enough runs the model is null and quests use the level.
- */
-export const questInputs = (): { decayModel: DecayModel | null; runHistory: HistoricalRun[] } => {
-  try {
-    const runHistory = getRecentRuns();
-    const ghost = getGhost();
-    return { decayModel: ghost.type === "adaptive" ? ghost.model : null, runHistory };
-  } catch {
-    return { decayModel: null, runHistory: [] };
-  }
-};
-
-/**
  * Called after each completed run to update the model.
  * This is the reinforcement feedback loop.
  */

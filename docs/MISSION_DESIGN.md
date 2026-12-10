@@ -1,6 +1,6 @@
 # Mission design: personal quests from templates, not daily AI calls
 
-Status: **proposal, 2026-12-10.** Daily/weekly/monthly roles and the health limits are decided; the rest is open. Not built. Today
+Status: **version 1 built 2026-12-10** (`supabase/32_quest_templates.sql`, Settings > Quests and health). Before this,
 `QuestEngine.generateDailyQuests` asks Gemini (through the `ani` Edge Function)
 for one quest per user per day, plus a system quest. At scale that's one paid
 AI call per user per day, and the result can't be checked or tested.
@@ -113,6 +113,19 @@ Karela is not a medical app and must not diagnose or prescribe. So:
 
 Quest difficulty affects how much people run. Both study arms must get quests
 from the same rules, and the paper should describe the sizing rule.
+
+## Version 1 (built 2026-12-10)
+
+Defaults chosen while the questions below were open; each is one line to change:
+
+- **No AI-made quests.** Each template is written in Ani's voice; no Gemini call to make quests. (`generateAniQuest` is removed.)
+- **Difficulty:** Easy 0.7×, Normal, Hard 1.25×, Surprise (random 0.7 to 1.25×, +10% XP). Settings > Quests and health, or the link on Quests.
+- **One of each:** 1 daily, 1 weekly, 1 monthly. First-week quests are unchanged and come first.
+- **Readiness:** one question in Settings > Quests and health ("Has a doctor ever told you to limit physical activity, or do you get chest pain, faintness or dizziness when you're active?"). "Yes" means Easy at most, no pace quests, and a note to see a doctor. It's our own short question, not the official PAR-Q+ form; the team can swap in the PAR-Q+ questions later.
+- **Health limits:** walking only, low impact, short sessions, heat, doctor's limit. Stored in `health_limits`, own row only, included in Download my data, deleted with the account.
+- **Weekly "almost there"** covers streak milestones (7, 14, 30, 60, 100 days) only; level and territory milestones are a later addition.
+- **What the server can track:** distance, pace (`29_`), number of runs or walks (streak type), civic checks. "Time on feet" and all-day steps wait for later.
+- **Study:** both arms get quests from the same function.
 
 ## Questions for the team
 

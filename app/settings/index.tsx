@@ -368,6 +368,12 @@ export default function SettingsScreen() {
             onPress={() => router.push("/settings/privacy-zones")}
           />
           <SettingsRow
+            icon="trophy-outline"
+            label="Quests and health"
+            sublabel="Quest difficulty, and limits quests always respect"
+            onPress={() => router.push("/settings/quests")}
+          />
+          <SettingsRow
             icon="thunderstorm-outline"
             label="Storm safety"
             sublabel="In strong wind, heavy rain or a thunderstorm, Karela won't ask you to run."

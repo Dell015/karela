@@ -15,6 +15,8 @@ import { useAuth } from "@/context/AuthContext";
 import { subscribeToMissions } from "@/services/database/supabase/missions";
 import { QuestEngine } from "@/services/engines/QuestEngine";
 import { getOnboardingProgress } from "@/services/onboarding";
+import { DIFFICULTIES } from "@/services/questPrefs";
+import { useRouter } from "expo-router";
 import { RpcError } from "@/services/rpc";
 import { getEffectiveStreak } from "@/services/streakService";
 import { KARELA } from "@/styles/designSystem";
@@ -62,6 +64,7 @@ export default function QuestsScreen() {
   const [loading, setLoading] = useState(true);
   const [reward, setReward] = useState<{ id: string; xp: number; gems: number } | null>(null);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   // Quests are created only on Home (QuestEngine.generateQuests); this screen lists and claims.
 
@@ -134,6 +137,8 @@ export default function QuestsScreen() {
 
   const done = missions.filter((m) => Number(m.targetValue) > 0 && (m.currentValue || 0) >= Number(m.targetValue)).length;
   const firstWeek = getOnboardingProgress(profile?.stats);
+  const difficulty = (profile?.settings as { quest_difficulty?: string } | undefined)?.quest_difficulty ?? "normal";
+  const difficultyLabel = DIFFICULTIES.find((d) => d.id === difficulty)?.label ?? "Normal";
 
   return (
     <Screen>
@@ -146,6 +151,16 @@ export default function QuestsScreen() {
         </Text>
 
         <Segmented options={[...FREQS]} value={activeFreq as (typeof FREQS)[number]["key"]} onChange={setActiveFreq} />
+
+        {/* Difficulty and health limits (docs/MISSION_DESIGN.md) */}
+        <Button
+          label={`Difficulty: ${difficultyLabel}. Health limits`}
+          variant="link"
+          size="sm"
+          icon="options-outline"
+          onPress={() => router.push("/settings/quests")}
+          style={styles.prefs}
+        />
 
         <View style={styles.subRow}>
           <Text style={styles.count}>
@@ -239,6 +254,7 @@ export default function QuestsScreen() {
 const styles = StyleSheet.create({
   content: { paddingHorizontal: KARELA.space.xl, paddingBottom: DOCK_SPACE },
   title: { ...KARELA.text.largeTitle, color: KARELA.color.textPrimary, marginBottom: KARELA.space.lg },
+  prefs: { alignSelf: "flex-start", marginTop: KARELA.space.sm },
   subRow: {
     flexDirection: "row",
     alignItems: "center",

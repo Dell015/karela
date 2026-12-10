@@ -41,6 +41,7 @@ looking for something each file creates.
 | `29_speed_quests.sql` | Yes | migration record 2026-12-10; slow run, fast run and pace caps checked in a rolled-back transaction first |
 | `30_civic_photo_required.sql` | Yes | migration record 2026-12-10; 5 photo cases checked in a rolled-back transaction first |
 | `31_leadership_cooldown.sql` | Yes | run by the owner in the SQL Editor 2026-12-10; column, trigger, rule and function checked live; 4 cases tested in a rolled-back transaction first |
+| `32_quest_templates.sql` | Not yet | normal user, hard + walking-only + short-sessions user, repeat call, and privacy of limits checked in a rolled-back transaction 2026-12-10 |
 
 Edge Functions deployed 2026-12-09: `ani`, `weather` (from `supabase/functions/`, JWT required). Secrets they need: `GEMINI_API_KEY`, `OPENWEATHER_API_KEY`.
 

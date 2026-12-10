@@ -186,17 +186,19 @@ The server sets the radius (`15_`), pays nothing until independent neighbours co
 
 **P4. Discover a Group and cleanups weren't built.** Squad leaders can list the squad as open with an area; anyone can search open squads and ask to join (the leader still accepts; the invite code is never shown). New Cleanups tab: leaders and co-leaders plan a cleanup at a verified hazard within 3 km (day, time, note); anyone within 10 km sees it, taps "I'm going", and sees only how many are going (`26_groups_and_cleanups.sql`, `components/guild/CleanupsTab.tsx`). No XP or Gems.
 
+**P5. Quests were made by an AI call per user per day. (Built 2026-12-10, needs `32_`)** Daily, weekly and monthly quests now come from written templates, sized on the server from the user's own runs, their difficulty setting (Easy, Normal, Hard, Surprise) and their health limits, which always win (`supabase/32_quest_templates.sql`, Settings > Quests and health, `docs/MISSION_DESIGN.md`). Daily is simple, weekly depends on the situation (coming back, almost at a streak milestone, or a push), and monthly is an improvement goal. No Gemini call.
+
 ### 5.4 Medium
 
 - **M1. Two GPS engines (Fixed).** Only the run screen starts `useLocationEngine`; Home uses a one-off approximate fix.
 - **M2. Performance on low-end Android (Partly, 2026-12-10).** The trail is one line per colour and skips points under 4 m apart (the saved run keeps every fix). Flag and hazard markers on the run map no longer redraw every frame. On Android the Home map is a still picture (lite mode). Ani's 3D model is still on Home: Settings > Lighter Karela swaps it for her picture. The summary opens by id. *Still to check on a low-end phone:* a 60-minute run stays smooth.
 - **M3. Time zones (Fixed).** Day keys use the phone's local date (`dayKey`); the remaining `toISOString()` calls are full timestamps. The server uses Philippine time throughout.
 - **M4. Speed quests are tracked by distance (Fixed 2026-12-10, `29_`).** Each speed quest now has a target pace (4 to 20 km/h, set by the server). Only runs that average at least that pace add their km; slower runs still count for distance quests. The quest text says so.
-- **M5. Adaptive features run on empty input (Fixed 2026-12-10).** The run screen gives Resonance the real ghost gap, and daily quest generation now gets the runner's last 4 weeks of runs and, from 3 runs on, their fitted fatigue model (`questInputs` in `GhostModelManager.ts`).
+- **M5. Adaptive features run on empty input (Fixed 2026-12-10).** The run screen gives Resonance the real ghost gap. Quests are now sized on the server from the user's last 4 weeks of runs (`32_`), so they no longer depend on what the phone sends.
 - **M6. Stats are estimates shown as facts (Fixed 2026-12-10).** Calories are labelled estimates (body weight × km). Steps now come from the phone's step counter for each run (kept on the phone, `services/runSteps.ts`); runs without a count (older runs, motion access off) fall back to 1,310 per km and the label then says "Steps, est.". All-day steps are planned: `docs/FUTURE_DAILY_MOVEMENT.md`.
 - **M8. Robustness (Fixed 2026-12-10).** Levelling up happens on the server in the same write as the reward (`karela_award`), so the phone-side level-up and its lock are gone. The old phone-side XP, Gems, totals, streak and quest-progress writes (all refused by the server since `15_`/`20_`) are removed. `getMissions` returns the newest 200. A failed profile load shows AuthGate's retry screen.
 - **M9. Accessibility (Fixed 2026-12-10, needs a TalkBack check).** Every screen with buttons has labels and roles. The ghost line on the run screen says "Ghost 40 m ahead/behind" in words and now uses its own arrow for each state, so nothing relies on colour alone. Ani's home card is a labelled button, and the background grain is hidden from screen readers. *Check on a phone:* TalkBack through Home, Run, Quests, Squad and Settings.
-- **M10. Routing uses the public OSRM demo server (Open, owner deciding).** OSRM works out walking routes between flags. The public demo server has no uptime promise. Options: keep it for the pilot, a hosted routing service with an account, or our own server.
+- **M10. Routing uses the public OSRM demo server (Decided 2026-12-10: keep it for the pilot).** OSRM works out walking routes between flags. If the demo server fails or times out, the app already draws straight lines between the flags (`buildDirectLineRoute` in `services/tracker/routingService.ts`), so a run can still start.
 - **M11. Auth hardening (Fixed 2026-12-10).** After 5 wrong passwords in a row, login waits 30 s, doubling to at most 5 minutes, and the count survives a restart (`services/loginThrottle.ts`). Supabase's own rate limit gets a plain message. Weather already follows the phone's location; Tuguegarao is only the fallback until GPS answers.
 - **M12. No app tests (Fixed).** `npm test` runs 88 Jest tests (ghost engine, run maths, Civic Quests, cleanup times, login lockout). SQL tests are in `supabase/tests`.
 - **M13. App id looked like a typo (Fixed 2026-12-09).** Now `com.karela.app` on iOS and Android, set before any store upload. `react-native-wagmi-charts` is already gone.
@@ -314,6 +316,12 @@ Test on a mid-range Android phone (and an iPhone if you can). Expected failures 
 - [ ] Run 1 km with motion access on, then open Progress > Today: "Steps" (no "est.") shows close to what the phone's own step count says (M6).
 - [ ] Settings > Lighter Karela on: Home shows Ani's picture, not the 3D model. Home's map shows your dot (M2).
 - [ ] Squad leader hands over leadership; the new leader can't hand it back the same day (N2).
+
+**Quests from templates** *(needs 32; an account past its first week)*
+- [ ] Open Home on a new day: Quests shows one daily, one weekly and one monthly quest with numbers that fit your recent runs.
+- [ ] Settings > Quests and health: pick Hard. Next week's weekly quest is a bit bigger (this week's doesn't change).
+- [ ] Turn on "Walking only" and save: no pace quests appear from then on. Answer "Yes" to the doctor question: quests stay small, and the note to see a doctor shows.
+- [ ] Download my data includes your health limits. Clear them: they're gone.
 
 **Run tracking** *(still expected to fail)*
 - [ ] Ride a bike at 20 km/h: counted as running? *(H4)*
