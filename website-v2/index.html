@@ -20,8 +20,9 @@
       property="og:description"
       content="Adaptive AI coaching, a ghost that paces the real you, and crowdsourced disaster response. Built for the Philippines."
     />
-    <!-- TODO(assets): replace with real 1200x630 artwork. -->
-    <meta property="og:image" content="assets/img/og-placeholder.png" />
+    <!-- Link preview: the hero, rendered at 1200x630 (2026-12-11). Re-render if the hero changes.
+         Some apps need a full https:// address here; switch to it once the domain is set. -->
+    <meta property="og:image" content="assets/img/og.jpg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -76,7 +77,11 @@
         </nav>
 
         <div class="nav__actions">
-          <a class="btn btn--primary nav__cta" href="#waitlist">Join the waitlist</a>
+          <a class="btn btn--primary nav__cta" href="#waitlist" aria-label="Join the waitlist">
+            <span class="nav__cta-xs" aria-hidden="true">Join</span>
+            <span class="nav__cta-sm" aria-hidden="true">Join waitlist</span>
+            <span class="nav__cta-lg" aria-hidden="true">Join the waitlist</span>
+          </a>
           <button
             class="nav__toggle"
             type="button"
@@ -136,7 +141,7 @@
           </div>
 
           <div class="hero__stage">
-            <div class="phone hero__phone" role="img" aria-label="The Karela run screen: a route on a map, with your position and your ghost's position a few metres ahead, and pace, distance and time below.">
+            <div class="phone hero__phone" role="img" aria-label="The Karela run screen: a route through flags you placed, one already reached, with your position and your ghost's position a few metres ahead, and pace, distance and time below.">
               <div class="phone__screen">
                 <div class="scr scr--run" aria-hidden="true">
                   <svg class="scr__map" viewBox="0 0 200 300" preserveAspectRatio="xMidYMid slice" focusable="false">
@@ -159,6 +164,15 @@
                     </g>
                     <path d="M28 200 C 40 175, 85 185, 92 155 S 60 118, 104 98 S 168 84, 160 56" fill="none" stroke="rgb(124 242 5 / .25)" stroke-width="9" stroke-linecap="round" />
                     <path d="M28 200 C 40 175, 85 185, 92 155 S 60 118, 104 98 S 168 84, 160 56" fill="none" stroke="#7cf205" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="1 0" />
+                    <!-- Flags the runner placed: the first is reached (check), two to go. -->
+                    <g class="scr__flags">
+                      <circle cx="92" cy="155" r="6.5" fill="#ffd60a" stroke="#0b130e" stroke-width="1.5" />
+                      <path d="m89 155 2.2 2.2 3.8-4.2" fill="none" stroke="#0b130e" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                      <g fill="#ffd60a" stroke="#ffd60a" stroke-width="1.4" stroke-linecap="round">
+                        <path d="M104 98 V 80" /><path d="M104.5 80 L 116 84.5 L 104.5 89 Z" stroke-width="0.6" />
+                        <path d="M160 56 V 38" /><path d="M160.5 38 L 172 42.5 L 160.5 47 Z" stroke-width="0.6" />
+                      </g>
+                    </g>
                     <g>
                       <circle r="9" fill="rgb(255 255 255 / .16)" />
                       <circle r="4.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-opacity=".85" />
@@ -265,6 +279,7 @@
               </p>
               <ul>
                 <li>Learns your effort decay from your own run history</li>
+                <li>Races you on any route you pick, not a route from the past</li>
                 <li>A four-week baseline that ignores freak runs</li>
                 <li>GPS smoothing, plus motion-sensor checks against shortcuts</li>
               </ul>
@@ -395,11 +410,11 @@
 
           <div class="trio">
             <div class="trio__item">
-              <h3 class="h3">It smooths bumpy GPS.</h3>
+              <h3 class="h3">It runs wherever you do.</h3>
               <p>
-                City signal bounces off buildings and drops in tunnels. Karela
-                fills the gaps so your ghost never teleports and every segment
-                stays accurate.
+                Your ghost is a distance over time, not an old route. Drop your
+                own flags, tap Home or Gym, or just go. Change your path
+                mid-run and it keeps pace right beside you.
               </p>
             </div>
             <div class="trio__item">
@@ -413,8 +428,9 @@
             <div class="trio__item">
               <h3 class="h3">It re-tunes after every run.</h3>
               <p>
-                Beat your checkpoints and it nudges ahead. Miss them and it
-                eases back. Either way, it keeps the next run beatable.
+                The summary shows where you led and where it pulled ahead. Beat
+                it and it nudges ahead next time. Miss and it eases back, so
+                the next run stays beatable.
               </p>
             </div>
           </div>
@@ -432,6 +448,14 @@
                 <p>
                   Your effort decay. λ is your own decay rate and t_fatigue is
                   your fatigue onset, both learned from your run history.
+                </p>
+              </div>
+              <div>
+                <code>gap(t) = D_ghost(t) − D_you(t)</code>
+                <p>
+                  D_ghost(t) is how far the ghost has run after t moving
+                  seconds: P(t) added up over time, 2% ahead of you. No route
+                  goes into it, so it works on any path you choose.
                 </p>
               </div>
               <div>
@@ -536,6 +560,8 @@
                   <p class="streak__tier small" data-streak-tier>Day 7 to 13: locked in</p>
                 </div>
 
+                <details class="more">
+                  <summary>How XP, Gems and streaks work</summary>
                 <p class="small">
                   Break a streak and the multiplier resets to 1.0× straight
                   away. The 3.0× cap is deliberate: it keeps the game about
@@ -557,6 +583,7 @@
                   convert to non-spendable Legacy Tokens, which caps
                   accumulated advantage.
                 </p>
+                </details>
               </article>
             </div>
           </div>
@@ -630,22 +657,46 @@
               <div class="tiers__block" data-tier="0">
                 <p class="tiers__trigger">No advisory, no admin flag.</p>
                 <p class="tiers__what">Everything is active.</p>
+                <dl class="tiers__state">
+                  <div class="is-on"><dt>Outdoor quests</dt><dd>On</dd></div>
+                  <div class="is-on"><dt>Movement rewards</dt><dd>On</dd></div>
+                  <div class="is-on"><dt>Ghost</dt><dd>On</dd></div>
+                </dl>
               </div>
               <div class="tiers__block" data-tier="1">
                 <p class="tiers__trigger">Wind over 40 km/h or rain over 10 mm/hr.</p>
                 <p class="tiers__what">Outdoor missions carry a caution flag, and Ani suggests indoor alternatives.</p>
+                <dl class="tiers__state">
+                  <div class="is-warn"><dt>Outdoor quests</dt><dd>On, with a caution flag</dd></div>
+                  <div class="is-on"><dt>Movement rewards</dt><dd>On</dd></div>
+                  <div class="is-warn"><dt>Ani</dt><dd>Suggests indoor workouts</dd></div>
+                </dl>
               </div>
               <div class="tiers__block" data-tier="2">
                 <p class="tiers__trigger">PAGASA Signal 2 to 3, or an admin pre-disaster call.</p>
                 <p class="tiers__what">Outdoor missions are suspended. Only indoor Preparation Quests stay. The ghost pauses and an emergency banner appears.</p>
+                <dl class="tiers__state">
+                  <div class="is-off"><dt>Outdoor quests</dt><dd>Suspended</dd></div>
+                  <div class="is-warn"><dt>Movement rewards</dt><dd>Indoor Preparation Quests only</dd></div>
+                  <div class="is-off"><dt>Ghost</dt><dd>Paused</dd></div>
+                </dl>
               </div>
               <div class="tiers__block" data-tier="3">
                 <p class="tiers__trigger">PAGASA Signal 4 to 5, or an admin emergency lock.</p>
                 <p class="tiers__what"><strong>All movement rewards are disabled.</strong> GPS tracking stops. Only Safety Check-in and Request Assistance remain, and Gems are awarded for staying safe.</p>
+                <dl class="tiers__state">
+                  <div class="is-off"><dt>Outdoor quests</dt><dd>Off</dd></div>
+                  <div class="is-off"><dt>Movement rewards</dt><dd>Off. Gems for staying safe</dd></div>
+                  <div class="is-off"><dt>GPS tracking</dt><dd>Stopped</dd></div>
+                </dl>
               </div>
               <div class="tiers__block" data-tier="4">
                 <p class="tiers__trigger">An admin marks a zone yellow or green.</p>
                 <p class="tiers__what">Recovery Quests unlock in cleared zones only, and every civic mission needs Proof of Impact.</p>
+                <dl class="tiers__state">
+                  <div class="is-warn"><dt>Outdoor quests</dt><dd>Recovery Quests, cleared zones only</dd></div>
+                  <div class="is-warn"><dt>Civic missions</dt><dd>Need Proof of Impact</dd></div>
+                </dl>
               </div>
             </div>
           </div>
@@ -660,7 +711,7 @@
               <h3 class="h3">Five checks stand between a photo and a reward.</h3>
               <p>Civic XP is only worth something if it can't be faked.</p>
             </div>
-            <ul class="proof__list">
+            <ul class="proof__list" data-more="3" data-more-label="Show all five checks">
               <li>
                 <h4>In-app camera only</h4>
                 <p>Gallery uploads are blocked, so old photos can't be submitted.</p>
@@ -684,12 +735,15 @@
             </ul>
           </div>
 
-          <p class="small proof__note">
+          <details class="more proof__note">
+            <summary>Which tiers are live in the pilot</summary>
+          <p class="small">
             About PAGASA: it has no open public API for typhoon bulletins and wind signals. Tier 0 and 1 escalate
             automatically from weather data and are live in the pilot. Tier 2 to 4 are designed
             but not yet live: they need a Karela admin or verified local-government coordinator to
             escalate by hand from official bulletins. A webhook partnership is a later milestone.
           </p>
+          </details>
         </div>
       </section>
 
@@ -717,7 +771,7 @@
                   <th scope="col">Karela</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody data-more="4" data-more-label="Show all 8 differences">
                 <tr>
                   <th scope="row">Who is it for?</th>
                   <td data-label="Others">Competitive runners, cyclists, athletes</td>
@@ -784,7 +838,7 @@
             </p>
           </div>
 
-          <div class="facts">
+          <div class="facts" data-more="4" data-more-label="Show 2 more">
             <div class="fact">
               <h3 class="h3">Local first.</h3>
               <p>Runs and civic reports are saved on the phone first and sync when you're back online. Each one carries a UUID, so a retry never counts twice.</p>
@@ -795,7 +849,7 @@
             </div>
             <div class="fact">
               <h3 class="h3">Private by design.</h3>
-              <p>Built around RA&nbsp;10173. Raw GPS stays on your phone and is never uploaded as a full trail. Step counts are used to check your run and aren't uploaded. Routes inside your Privacy Zones (up to five, 100&nbsp;m each) are never saved, and the zones stay on your phone. Deleting your account is immediate.</p>
+              <p>Built around RA&nbsp;10173. Raw GPS stays on your phone and is never uploaded as a full trail. Step counts are used to check your run and aren't uploaded. Routes inside your Privacy Zones (up to five, 100&nbsp;m each) are never saved, and the zones stay on your phone, like your saved places (home, gym, school). Deleting your account is immediate.</p>
             </div>
             <div class="fact fact--pilot">
               <h3 class="h3">Starting in Tuguegarao.</h3>
@@ -854,8 +908,8 @@
               <p class="paper__fine">
                 A confirmation now if you want one, and one email when the
                 beta opens. No newsletter, and we never share your address.
-                Every email has a link to remove yourself. Privacy policy
-                coming soon.
+                Every email has a link to remove yourself.
+                <a class="link" href="privacy.html">How we handle your email</a>.
               </p>
 
               <p class="paper__stores">
@@ -879,8 +933,9 @@
           <div class="survey__intro">
             <h2 class="h2" id="survey-title">Help us build <span class="grad">the right thing.</span></h2>
             <p class="lead">
-              Thirteen quick questions, about two minutes. Your answers are anonymous
-              unless you choose to leave an email at the end.
+              <span data-survey-total>14</span> short questions, about two minutes.
+              Your answers are anonymous unless you choose to leave an email at
+              the end.
             </p>
             <p class="note survey__note" aria-hidden="true">no wrong answers!</p>
           </div>
@@ -955,12 +1010,22 @@
           </p>
         </div>
         <nav class="footer__nav" aria-label="Footer">
-          <a href="#system">How it works</a>
-          <a href="#ghost">The ghost</a>
-          <a href="#ani">Ani</a>
-          <a href="#bayanihan">Bayanihan</a>
-          <a href="#compare">Why not Strava</a>
-          <a href="https://github.com/Dell015/karela" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <div class="footer__col">
+            <p class="footer__head">The app</p>
+            <a href="#system">How it works</a>
+            <a href="#ghost">The ghost</a>
+            <a href="#ani">Ani</a>
+            <a href="#bayanihan">Bayanihan</a>
+            <a href="#compare">Why not Strava</a>
+          </div>
+          <div class="footer__col">
+            <p class="footer__head">Get involved</p>
+            <a href="#waitlist">Join the waitlist</a>
+            <a href="#survey">Take the survey</a>
+            <a href="demo.html">Try the demo</a>
+            <a href="privacy.html">Privacy</a>
+            <a href="https://github.com/Dell015/karela" target="_blank" rel="noopener noreferrer">GitHub</a>
+          </div>
         </nav>
         <p class="footer__copy">
           All rights reserved &copy; <span data-year>2026</span> Randel Serafica.

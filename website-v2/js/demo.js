@@ -1235,7 +1235,7 @@
         tile("streak", String(kcal), "Calories, est.")
       ]),
       !pace ? h("p", { class: "muted center", text: "Pace shows once a run is at least 100 m long." }) : null,
-      r.ghostBeat !== undefined ? h("p", { class: "sum__ghost" }, [icon("ghost", 18, C.gold), h("span", { text: r.ghostBeat >= 0 ? "You beat your ghost by " + clockText(r.ghostBeat) + "." : "Your ghost finished " + clockText(-r.ghostBeat) + " ahead. Next time." })]) : null,
+      r.ghostBeat !== undefined ? h("p", { class: "sum__ghost" }, [icon("ghost", 18, C.gold), h("span", { text: r.ghostBeat >= 0 ? "You beat your ghost by " + r.ghostBeat + " m." : "Your ghost finished " + (-r.ghostBeat) + " m ahead. Next time." })]) : null,
       h("div", { class: "sum__btns" }, [
         btn("Save as ghost", { variant: "secondary", icon: "copy", block: true, onPress: function () { dialog("Ghost saved", "Your ghost will learn from this run.\n\n" + DEMO_NOTE); } }),
         btn("Save and finish", { block: true, onPress: finishRun })
@@ -1479,7 +1479,8 @@
     mapRefs.ghost.setAttribute("cx", gp.x);
     mapRefs.ghost.setAttribute("cy", gp.y);
     mapRefs.ghost.style.display = S.ghostOn ? "" : "none";
-    mapRefs.ghostLine.style.display = S.ghostOn ? "" : "none";
+    // The app no longer draws an old route for the ghost, only its dot.
+    mapRefs.ghostLine.style.display = "none";
     if (R.phase === "idle") return;
 
     // HUD
@@ -1516,8 +1517,9 @@
   }
   function ghostLine() {
     var diffM = R.m - R.ghostM;
-    var sec = Math.abs(Math.round(diffM / (1000 / D.run.ghostPaceSPerKm)));
-    return diffM >= 0 ? "Ghost " + sec + " s behind" : "Ghost " + sec + " s ahead";
+    // Metres, like the app's HUD (the ghost is a distance over time).
+    var m = Math.abs(Math.round(diffM));
+    return diffM >= 0 ? "Ghost " + m + " m behind" : "Ghost " + m + " m ahead";
   }
   function askEnd() {
     if (R.m < 50) {
@@ -1529,7 +1531,7 @@
     dialog("End this run?", kmText(R.m) + " km in " + clockText(R.s) + ".", [
       { text: "Keep going" },
       { text: "End run", style: "primary", onPress: function () {
-        var ghostBeat = S.ghostOn ? Math.round((R.m - R.ghostM) / (1000 / D.run.ghostPaceSPerKm)) : undefined;
+        var ghostBeat = S.ghostOn ? Math.round(R.m - R.ghostM) : undefined;
         S.lastRun = { m: Math.floor(R.m), s: Math.floor(R.s), ghostBeat: ghostBeat };
         stopRun(true);
         R.phase = "done";

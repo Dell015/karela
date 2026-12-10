@@ -380,7 +380,7 @@ a {
   line-height: 0;
 }
 .nav__logo {
-  height: 28px;
+  height: 24px;
   width: auto;
 }
 
@@ -394,11 +394,25 @@ a {
   gap: 0.75rem;
 }
 
+/* The waitlist button stays in the bar on phones too, with a shorter label
+   that fits the width ("Join" on the narrowest phones). */
 .nav__cta {
-  display: none;
   min-height: 42px;
-  padding-inline: 1.2rem;
-  font-size: 0.9375rem;
+  padding-inline: 0.95rem;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.nav__cta-sm,
+.nav__cta-lg {
+  display: none;
+}
+@media (min-width: 375px) {
+  .nav__cta-xs {
+    display: none;
+  }
+  .nav__cta-sm {
+    display: inline;
+  }
 }
 
 .nav__toggle {
@@ -469,8 +483,18 @@ a {
     display: flex;
     gap: clamp(1rem, 2.4vw, 2.1rem);
   }
+  .nav__logo {
+    height: 28px;
+  }
   .nav__cta {
-    display: inline-flex;
+    padding-inline: 1.2rem;
+    font-size: 0.9375rem;
+  }
+  .nav__cta-sm {
+    display: none;
+  }
+  .nav__cta-lg {
+    display: inline;
   }
   .nav__toggle {
     display: none;

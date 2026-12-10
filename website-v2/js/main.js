@@ -14,6 +14,8 @@
    9. Waitlist
   10. Survey
   11. Footer year
+  12. Run tracker as a scrollbar
+  13. Shorter on phones ([data-more])
 
    Scroll work is passive and rAF-coalesced, and only touches
    CSS variables on the elements that use them, so scrolling
@@ -775,6 +777,9 @@
     if (!form) return;
     const S = CONFIG.SURVEY || {};
     const Q = S.questions || [];
+    // The intro says how many questions there are; keep it true to the config.
+    const totalEl = $("[data-survey-total]");
+    if (totalEl) totalEl.textContent = String(Q.filter((x) => x.type !== "info").length);
     const M = S.messages || {};
     const section = form.closest("section");
     if (!Q.length) {
@@ -1139,8 +1144,50 @@
   })();
 
   /* ========================================================
-     11. FOOTER YEAR
+     11. FOOTER YEAR (13, shorter on phones, is just above)
      ======================================================== */
+  /* ========================================================
+     13. SHORTER ON PHONES: [data-more="N"] shows its first N
+     items below 760px, with a button for the rest. Without
+     JS, or on wider screens, everything shows.
+     ======================================================== */
+  (function more() {
+    const narrow = window.matchMedia("(max-width: 759px)");
+    $$("[data-more]").forEach((box) => {
+      const keep = Number(box.dataset.more) || 3;
+      const items = Array.from(box.children);
+      if (items.length <= keep) return;
+      const extra = items.slice(keep);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "more__btn";
+      btn.textContent = box.dataset.moreLabel || "Show more";
+      btn.setAttribute("aria-expanded", "false");
+      // A table body can't hold a button: put it after the table's scroller.
+      const anchor = box.tagName === "TBODY" ? box.closest(".compare") || box.parentElement : box;
+      anchor.insertAdjacentElement("afterend", btn);
+      let opened = false;
+      const apply = () => {
+        const fold = narrow.matches && !opened;
+        extra.forEach((el) => (el.hidden = fold));
+        btn.hidden = !fold;
+      };
+      btn.addEventListener("click", () => {
+        opened = true;
+        apply();
+        btn.setAttribute("aria-expanded", "true");
+        // Move focus to the first item that just appeared.
+        const first = extra[0];
+        if (first) {
+          if (!first.hasAttribute("tabindex")) first.setAttribute("tabindex", "-1");
+          first.focus({ preventScroll: true });
+        }
+      });
+      narrow.addEventListener("change", apply);
+      apply();
+    });
+  })();
+
   (function year() {
     const n = $("[data-year]");
     if (n) n.textContent = String(new Date().getFullYear());

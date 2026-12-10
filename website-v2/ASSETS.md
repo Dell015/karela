@@ -18,7 +18,7 @@ light for mid-range Android on prepaid data.
 | `img/icon-k-180.png` | Home-screen icon (Apple touch icon): the K mark, 180 by 180 on `#0b0f0c` | 15 KB |
 | `img/favicon-k-32.png` | Tab icon: the K mark, 32 by 32, see-through. Both made from `assets/images/karela_logo.png` (repo root) | 2 KB |
 | `img/randel.webp`, `yshia.webp` (Trishia), `steven.webp`, `sander.webp` | Team photos, 480 by 480, see-through background | about 20 KB each |
-| `img/og-placeholder.png` | **Placeholder** link-preview image (see below) | 20 KB |
+| `img/og.jpg` | Link-preview image, 1200 by 630: the hero rendered with Playwright (logo, headline, run screen with flags). Re-render if the hero changes. `og-placeholder.png` is no longer used and can be deleted | 79 KB |
 | `img/coach.png` | Not used by the page (BACKLOG P2-9) | 28 KB |
 | `demo/*.webp` | The app's game art (badges, shop items, trails, frames) for the demo page. Copies of `assets/images/game/*.webp` in the repo root; re-copy them if the art is re-rendered | 2 to 5 KB each, 112 KB in all |
 | `fonts/Excon-*.woff2` | Excon, six weights | |
@@ -26,9 +26,7 @@ light for mid-range Android on prepaid data.
 
 ## Still needed
 
-| Asset | File | Size | Where |
-|---|---|---|---|
-| Link-preview image | `img/og.png` | 1200 by 630, under about 150 KB | `<meta property="og:image">` in `index.html` (search `TODO(assets)`), then delete `og-placeholder.png` |
+Nothing right now.
 
 Team photos: new ones go in `img/` as 480 by 480 webp, like the four already there.
 

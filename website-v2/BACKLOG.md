@@ -84,7 +84,7 @@ changed.
 
 ## P1
 
-### P1-3. No real link-preview image
+### P1-3. No real link-preview image (done 2026-12-11: `assets/img/og.jpg`)
 
 **Where:** `assets/img/og-placeholder.png`, search `TODO(assets)` in
 `index.html`.
@@ -96,7 +96,7 @@ Facebook or X shows it, and those are the main sharing channels here.
 about 150 KB), the `og:image` meta tag pointing at it, the `TODO(assets)`
 comment removed, and the placeholder file deleted.
 
-### P1-4. No privacy policy page
+### P1-4. No privacy policy page (done 2026-12-11: `privacy.html`, covers the site only; the owner still needs to set how long waitlist emails are kept)
 
 The waitlist says "Privacy policy coming soon." Once the forms save email
 addresses, RA 10173 needs a published privacy notice: what is collected, why,
