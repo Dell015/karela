@@ -6,7 +6,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Alert,
   AppState,
+  Keyboard,
   Platform,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -17,9 +19,13 @@ import { CivicHUD } from "@/components/CivicHUD";
 import { GPS_COLOR, GPS_LABEL, gpsQuality, RunHUD } from "@/components/run/RunHUD";
 import { UserMarker } from "@/components/run/UserMarker";
 import { GhostMarker } from "@/components/run/GhostMarker";
-import { metersBetween, type GhostMapContext } from "@/services/tracker/GhostEngine";
+import { FlagReached } from "@/components/run/FlagReached";
+import { ghostSecondsToCover, ghostTargetDistanceAt, metersBetween, type GhostMapContext } from "@/services/tracker/GhostEngine";
 import { clockText, kmText, MIN_SAVE_M, paceFor, pathDistance } from "@/services/runMath";
-import { Button, IconButton } from "@/components/ui/Button";
+import { Button, Chip, IconButton } from "@/components/ui/Button";
+import { Field } from "@/components/ui/Sheet";
+import { offerHomeZone } from "@/components/places/offerHomeZone";
+import { addSavedPlace, PLACE_ICON, PLACE_PRESETS, useSavedPlaces, type SavedPlace } from "@/services/savedPlaces";
 import { Glass } from "@/components/ui/Glass";
 import { Screen } from "@/components/ui/Screen";
 import { HoldButton } from "@/components/motion/HoldButton";
@@ -30,7 +36,9 @@ import { CivicQuestCard } from "@/components/run/CivicQuestCard";
 import { nextQuestOffer, passingQuest } from "@/services/civicQuests";
 import { useAuth } from "@/context/AuthContext";
 import { useLocationEngine } from "@/hooks/useLocationEngine";
-import { useRouteBuilder } from "@/hooks/useRouteBuilder";
+import { OFF_TRACK_M, useRouteBuilder } from "@/hooks/useRouteBuilder";
+import { CoordEaser } from "@/services/tracker/coordEaser";
+import { useReducedMotion } from "react-native-reanimated";
 import { ROUTE_ATTRIBUTION } from "@/services/tracker/routingService";
 import {
   CivicCategory,
@@ -67,6 +75,7 @@ import {
   endRun,
   getRun,
   getUnsavedRun,
+  recordGhostTrace,
   recordSectorsWon,
   saveRunProgress,
   setRunGhost,
@@ -94,6 +103,11 @@ const roughMeters = (p: { latitude: number; longitude: number }, q: { latitude: 
 
 /** Civic nodes are refetched after this much movement or time (QA M-4). */
 const NODE_REFETCH_M = 200;
+/** Follow-camera update interval and how much of the remaining turn it makes each time. */
+const CAMERA_TICK_MS = 200;
+/** How often the ghost result is sampled for the summary chart. */
+const GHOST_TRACE_EVERY_S = 5;
+const CAMERA_TURN_EASE = 0.3;
 const NODE_REFETCH_MS = 60_000;
 
 export default function MapScreen() {
@@ -102,7 +116,6 @@ export default function MapScreen() {
   const mapRef = useRef<MapView>(null);
   const [hasZoomed, setHasZoomed] = useState(false);
   const [mapHeading, setMapHeading] = useState(0);
-  const isProcessing = useRef(false);
   // Time comes from the clock (Date.now), never from counting ticks, so it
   // stays right if the phone is slow or the app was in the background.
   const [elapsedTime, setElapsedTime] = useState(0);
@@ -146,6 +159,7 @@ export default function MapScreen() {
     gpsAccuracy,
     setIsRacing,
     setPath,
+    headingRef,
   } = useLocationEngine(activeGhost, currentElapsedMs, getGhostContext);
 
   const {
@@ -193,8 +207,28 @@ export default function MapScreen() {
       console.warn("Sector not saved on the phone:", e);
     }
   }, [isRacing, physicalMeters, ghostGapM]);
+  // --- YOU VS YOUR GHOST over the run (summary card, services/runOutbox.ts) ---
+  // A sample about every 5 moving seconds: [seconds, your lead in metres].
+  const ghostTraceRef = useRef<[number, number][]>([]);
+  useEffect(() => {
+    const id = runIdRef.current;
+    if (!isRacing || !id || ghostGapM === null || isPaused) return;
+    const samples = ghostTraceRef.current;
+    const lastAt = samples.length ? samples[samples.length - 1][0] : -Infinity;
+    if (elapsedTime - lastAt < GHOST_TRACE_EVERY_S) return;
+    samples.push([elapsedTime, Math.round(-ghostGapM)]);
+    try {
+      recordGhostTrace(id, { samples, finalLead: Math.round(-ghostGapM), ghostSeconds: null });
+    } catch (e) {
+      console.warn("Ghost trace not saved on the phone:", e);
+    }
+  }, [elapsedTime, isRacing, isPaused, ghostGapM]);
+
+  // Where you were along the flag path last tick (GhostEngine.ghostMapPosition).
+  const ghostAlongRef = useRef<number | null>(null);
   function getGhostContext(): GhostMapContext {
     return {
+      lastAlong: ghostAlongRef,
       plannedPath: checkpoints.length ? plannedPath : [],
       userLocation: currentLocation,
       userTrail: path,
@@ -261,12 +295,29 @@ export default function MapScreen() {
   }, [isRacing, keepScreenOn]);
 
   // --- SYNC ENGINE ---
+  // Paused: flags and the gold line wait, so a flag isn't "reached" while
+  // you stand still with the clock stopped.
   useEffect(() => {
-    if (isRacing && currentLocation) {
+    if (isRacing && !isPaused && currentLocation) {
       updateRemainingPath(currentLocation);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentLocation, isRacing]);
+  }, [currentLocation, isRacing, isPaused]);
+
+  // --- FLAG REACHED MOMENT (components/run/FlagReached.tsx) ---
+  // Shown once per flag. Flags reset when a run starts, so this list does too.
+  const celebratedFlagsRef = useRef<Set<string>>(new Set());
+  const [flagMoment, setFlagMoment] = useState<{ id: string; reached: number; total: number } | null>(null);
+  useEffect(() => {
+    if (!isRacing) {
+      celebratedFlagsRef.current = new Set();
+      return;
+    }
+    const fresh = checkpoints.find((c) => c.isReached && !celebratedFlagsRef.current.has(c.id));
+    if (!fresh) return;
+    checkpoints.forEach((c) => c.isReached && celebratedFlagsRef.current.add(c.id));
+    setFlagMoment({ id: fresh.id, reached: checkpoints.filter((c) => c.isReached).length, total: checkpoints.length });
+  }, [checkpoints, isRacing]);
 
   // --- RACE CONTROLS ---
   const resetRunClock = () => {
@@ -332,6 +383,8 @@ export default function MapScreen() {
     setCounting(false);
     if (!user) return;
     resetRunClock();
+    ghostAlongRef.current = null;
+    ghostTraceRef.current = [];
     startRouteAt(currentLocation);
     runIdRef.current = startRun(user.uid);
     // Study log: which Ghost this run is against, and the AEDFM model in use
@@ -377,6 +430,16 @@ export default function MapScreen() {
     // The phone's step count for this run, if the counter was on throughout (QA M6).
     const steps = runSteps();
     if (steps !== null) saveRunSteps(id, steps);
+    // The ghost's final numbers, for the summary card.
+    if (isGhostEnabled && activeGhost) {
+      try {
+        const finalLead = Math.round(meters - ghostTargetDistanceAt(seconds, activeGhost));
+        const samples = [...ghostTraceRef.current, [seconds, finalLead] as [number, number]];
+        recordGhostTrace(id, { samples, finalLead, ghostSeconds: ghostSecondsToCover(meters, activeGhost) });
+      } catch (e) {
+        console.warn("Ghost result not saved on the phone:", e);
+      }
+    }
     try {
       await endRun(id, meters, seconds, path);
     } catch (e) {
@@ -453,7 +516,7 @@ export default function MapScreen() {
     mapCenter.current = { latitude: region.latitude, longitude: region.longitude };
     // iPhone (Apple Maps) can't rotate markers with the map, so the arrow
     // needs the map's rotation. Android markers turn with the map by themselves.
-    if (Platform.OS === "ios" && mapRef.current) {
+    if (Platform.OS === "ios" && mapRef.current && (details?.isGesture || !isRacing)) {
       mapRef.current
         .getCamera()
         .then((c) => setMapHeading((prev) => (Math.abs((c.heading ?? 0) - prev) >= 1 ? c.heading ?? 0 : prev)))
@@ -493,6 +556,40 @@ export default function MapScreen() {
     }
   };
 
+  // --- SAVED PLACES (services/savedPlaces.ts, phone only) ---
+  // While placing a flag: tap a saved place to drop the flag there, or save
+  // the spot under the crosshair as a new place.
+  const savedPlaces = useSavedPlaces(user?.uid);
+  const [saveName, setSaveName] = useState<string | null>(null);
+  // iPhone: lift the bar above the keyboard while naming a place (Android
+  // resizes the window by itself).
+  const [keyboardH, setKeyboardH] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const show = Keyboard.addListener("keyboardWillShow", (e) => setKeyboardH(e.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardWillHide", () => setKeyboardH(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const addPlaceFlag = (p: SavedPlace) => {
+    addCheckpoint({ latitude: p.latitude, longitude: p.longitude }, currentLocation);
+    setSaveName(null);
+    setPlacing(null);
+  };
+  const saveSpot = async () => {
+    const center = mapCenter.current ?? currentLocation;
+    if (!user || !center || saveName === null) return;
+    try {
+      const place = await addSavedPlace(user.uid, saveName, center);
+      setSaveName(null);
+      await offerHomeZone(place);
+    } catch (e: any) {
+      Alert.alert("Place not saved", e?.message || "Try again.");
+    }
+  };
+
   const confirmPlacement = () => {
     const center = mapCenter.current ?? currentLocation;
     if (center && placing) {
@@ -501,6 +598,7 @@ export default function MapScreen() {
       else moveCheckpoint(placing.index, point, currentLocation);
     }
     setPlacing(null);
+    setSaveName(null);
   };
 
   // --- RUN CLOCK ---
@@ -795,41 +893,49 @@ export default function MapScreen() {
   };
 
   // --- CAMERA AUTO-FOLLOW ---
-  // --- CAMERA AUTO-FOLLOW (FIXED) ---
+  // One steady loop instead of one camera move per GPS fix. The old way moved
+  // the camera at most once a second and only after a 3° compass change, so
+  // turns stepped. Now, about 5 times a second:
+  // - the centre glides between fixes with the same maths as your dot
+  //   (CoordEaser), so the dot stays put in the middle of the screen;
+  // - the heading eases toward the live compass/GPS heading, the short way
+  //   round (359° to 1° turns 2°, not 358°).
+  // It reads refs only, so the run screen doesn't re-render for it.
+  const cameraEaser = useRef(new CoordEaser());
+  const cameraHeadingRef = useRef<number | null>(null);
+  const reduceMotion = useReducedMotion();
   useEffect(() => {
-    if (isRacing && !placing && currentLocation && mapRef.current) {
-      if (isProcessing.current) return;
+    if (currentLocation) cameraEaser.current.setTarget(currentLocation, Date.now(), reduceMotion);
+    // Only when the fix moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentLocation?.latitude, currentLocation?.longitude]);
 
-      // --- NEW LOGIC: Check the delay ---
-      const timeSinceLastTouch = Date.now() - lastInteractionTime.current;
-      if (timeSinceLastTouch < SNAP_BACK_DELAY) {
-        // User touched the map recently, skip the auto-center
+  useEffect(() => {
+    if (!isRacing || placing) return;
+    const id = setInterval(() => {
+      const map = mapRef.current;
+      if (!map) return;
+      const now = Date.now();
+      // You moved the map by hand: leave it alone for SNAP_BACK_DELAY.
+      if (now - lastInteractionTime.current < SNAP_BACK_DELAY) {
+        cameraHeadingRef.current = null;
         return;
       }
-      // ----------------------------------
-
-      isProcessing.current = true;
-
-      mapRef.current.animateCamera(
-        {
-          center: {
-            latitude: currentLocation.latitude,
-            longitude: currentLocation.longitude,
-          },
-          heading: compassHeading,
-          pitch: 55,
-          zoom: 20,
-        },
-        { duration: 1000 },
-      );
-
-      // Let each camera move finish before the next one starts, so turns
-      // glide instead of being cut off halfway.
-      setTimeout(() => {
-        isProcessing.current = false;
-      }, 1000);
-    }
-  }, [currentLocation, compassHeading, isRacing, placing]);
+      const center = cameraEaser.current.valueAt(now);
+      if (!center) return;
+      const target = headingRef.current;
+      const shown = cameraHeadingRef.current ?? target;
+      const turnBy = ((target - shown + 540) % 360) - 180;
+      const heading = reduceMotion || Math.abs(turnBy) < 0.5 ? target : (shown + turnBy * CAMERA_TURN_EASE + 360) % 360;
+      cameraHeadingRef.current = heading;
+      map.animateCamera({ center, heading, pitch: 55, zoom: 20 }, { duration: CAMERA_TICK_MS + 50 });
+      // iPhone markers can't turn with the map, so the arrow needs its heading.
+      if (Platform.OS === "ios") setMapHeading((prev) => (Math.abs(((heading - prev + 540) % 360) - 180) >= 2 ? heading : prev));
+    }, CAMERA_TICK_MS);
+    return () => clearInterval(id);
+    // headingRef and mapRef are refs; the loop reads their latest values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRacing, placing, reduceMotion]);
 
   // Initial Zoom
   useEffect(() => {
@@ -919,11 +1025,12 @@ export default function MapScreen() {
         {/* The ghost is projected only onto today's plan or today's trail. */}
         {isGhostEnabled && ghostPosition && <GhostMarker coordinate={ghostPosition} />}
 
-        {/* QUEST ROUTE (Gold Line) - FIXED TO PREVENT BLUE */}
-        {/* Needs a GPS fix: the line starts at the user. */}
-        {questPath.length > 1 && currentLocation && (
+        {/* QUEST ROUTE (gold line). It starts at your projected point on the
+            route (useRouteBuilder trimPathAt), so its head slides along the
+            road instead of swinging to the nearest corner. */}
+        {questPath.length > 1 && (
           <Polyline
-            coordinates={[currentLocation, ...questPath.slice(1)]}
+            coordinates={questPath}
             strokeColor={KARELA.color.gold}
             strokeColors={androidStrokeColors(questPath.length, KARELA.color.gold)}
             strokeWidth={6}
@@ -932,6 +1039,16 @@ export default function MapScreen() {
             miterLimit={10}
             zIndex={700} // High Z-Index to stay above user path
             geodesic={true}
+          />
+        )}
+        {/* Off the route: a dashed line back to where you left it. */}
+        {questPath.length > 1 && currentLocation && metersBetween(currentLocation, questPath[0]) > OFF_TRACK_M && (
+          <Polyline
+            coordinates={[currentLocation, questPath[0]]}
+            strokeColor={KARELA.color.gold}
+            strokeWidth={3}
+            lineDashPattern={[6, 6]}
+            zIndex={699}
           />
         )}
 
@@ -962,7 +1079,23 @@ export default function MapScreen() {
             so management happens in a plain Alert instead. Dragging stays on
             Android; on iPhone "Move here" moves the flag to the map centre. */}
         {checkpoints.map((point, index) => {
-          if (point.isReached) return null;
+          if (point.isReached) {
+            // Done: a small check where the flag was, so you can see your progress.
+            return (
+              <Marker
+                key={`${point.id}_done`}
+                tracksViewChanges={false}
+                coordinate={{ latitude: point.latitude, longitude: point.longitude }}
+                anchor={{ x: 0.5, y: 0.5 }}
+                zIndex={650}
+                accessibilityLabel={`Checkpoint ${index + 1}, reached`}
+              >
+                <View style={styles.flagDone}>
+                  <Ionicons name="checkmark" size={16} color={KARELA.color.onBright} />
+                </View>
+              </Marker>
+            );
+          }
 
           return (
             <Marker
@@ -1190,15 +1323,58 @@ export default function MapScreen() {
       )}
 
       {/* ACTION BUTTON (box-none: drags on either side reach the map) */}
-      <View style={styles.buttonContainer} pointerEvents="box-none">
+      <View style={[styles.buttonContainer, keyboardH > 0 && { bottom: keyboardH + KARELA.space.md }]} pointerEvents="box-none">
         {placing ? (
           <View style={styles.placeBar}>
             <Text style={styles.placeTitle}>
               {placing.mode === "add" ? "Place a checkpoint" : `Move checkpoint ${placing.index + 1}`}
             </Text>
             <Text style={styles.placeHint}>Drag the map to put the flag where you want it.</Text>
+            {placing.mode === "add" && saveName === null && savedPlaces.length > 0 && (
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.placeChipsRow}
+                keyboardShouldPersistTaps="handled"
+              >
+                {savedPlaces.map((p) => (
+                  <Chip
+                    key={p.id}
+                    label={p.name}
+                    icon={PLACE_ICON[p.kind]}
+                    accessibilityLabel={`Add a flag at ${p.name}`}
+                    onPress={() => addPlaceFlag(p)}
+                  />
+                ))}
+              </ScrollView>
+            )}
+            {saveName !== null ? (
+              <View style={styles.saveSpot}>
+                <Field label="Save this spot as" value={saveName} onChangeText={setSaveName} placeholder="Home" maxLength={30} />
+                <View style={styles.placeChips}>
+                  {PLACE_PRESETS.map((n) => (
+                    <Chip key={n.name} label={n.name} selected={saveName === n.name} onPress={() => setSaveName(n.name)} />
+                  ))}
+                </View>
+                <View style={styles.placeActions}>
+                  <Button label="Back" variant="secondary" size="sm" onPress={() => setSaveName(null)} style={{ flex: 1 }} block />
+                  <Button label="Save place" icon="bookmark" size="sm" onPress={saveSpot} style={{ flex: 1.4 }} block disabled={!saveName.trim()} />
+                </View>
+              </View>
+            ) : (
+              <>
+            {placing.mode === "add" && (
+              <Button
+                label="Save this spot as a place"
+                icon="bookmark-outline"
+                variant="link"
+                size="sm"
+                onPress={() => setSaveName("")}
+                style={styles.saveSpotLink}
+              />
+            )}
             <View style={styles.placeActions}>
-              <Button label="Cancel" variant="secondary" size="sm" onPress={() => setPlacing(null)} style={{ flex: 1 }} block />
+              <Button label="Cancel" variant="secondary" size="sm" onPress={() => { setPlacing(null); setSaveName(null); }} style={{ flex: 1 }} block />
               <Button
                 label={placing.mode === "add" ? "Place flag here" : "Move flag here"}
                 icon="flag"
@@ -1208,6 +1384,8 @@ export default function MapScreen() {
                 block
               />
             </View>
+              </>
+            )}
           </View>
         ) : (
           isRacing ? (
@@ -1244,6 +1422,15 @@ export default function MapScreen() {
           )
         )}
       </View>
+
+      {flagMoment && (
+        <FlagReached
+          key={flagMoment.id}
+          reached={flagMoment.reached}
+          total={flagMoment.total}
+          onDone={() => setFlagMoment(null)}
+        />
+      )}
 
       {counting && <Countdown onDone={beginRun} />}
     </View>

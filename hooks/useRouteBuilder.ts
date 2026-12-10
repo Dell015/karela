@@ -3,15 +3,20 @@ import {
   getMultiPointRoute, 
   snapToRoad 
 } from "@/services/tracker/routingService";
+import { metersBetween, projectOntoPath } from "@/services/tracker/GhostEngine";
 import { useEffect, useRef, useState } from "react";
 import MapView from "react-native-maps";
 
-// --- PH GPS DRIFT OPTIMIZATION ---
-// ~100 meters tolerance for shortcuts and drift
-const OFF_TRACK_THRESHOLD = 0.001; 
-// ~20-25 meters for "popping" a flag (Accounts for signal bouncing off buildings)
-const CHECKPOINT_PROXIMITY = 0.00025;
-const COMPLETION_THRESHOLD = 0.00015;
+// --- DISTANCES IN METRES (were lat/lon degrees, which aren't the same size) ---
+// Test these on a phone in Tuguegarao; GPS bounces off buildings.
+/** A flag counts as reached within this distance. */
+export const FLAG_REACHED_M = 15;
+/** Farther than this from the gold line counts as off the route. */
+export const OFF_TRACK_M = 25;
+/** The route is finished when this little of it is left. */
+const ROUTE_DONE_M = 12;
+/** How far ahead of the line's head to look for the user (keeps loops on the right leg). */
+const LOOK_AHEAD_M = 250;
 
 /** Any point with a position. */
 type LatLng = { latitude: number; longitude: number };
@@ -20,6 +25,25 @@ export interface Checkpoint extends MapCoordinate {
   id: string;
   isReached: boolean;
 }
+
+/**
+ * The part of the gold line still ahead of the user.
+ * It starts at the user's projected point on the line. When the user is off
+ * the line (more than OFF_TRACK_M), the run screen draws a short connector
+ * from them to this start, so they can see the way back.
+ * Nearly at the end: empty (the route is done).
+ * `fresh` searches the whole line (a new route); otherwise only near its head.
+ */
+export const trimPathAt = (path: LatLng[], user: LatLng, fresh = false): LatLng[] => {
+  if (path.length < 2) return path;
+  const p = projectOntoPath(user, path, fresh ? null : 0, 0, LOOK_AHEAD_M);
+  if (!p) return path;
+  const tail = path.slice(p.index);
+  const remaining = metersBetween(p.point, path[p.index]) + tail.reduce(
+    (sum, pt, i) => (i === 0 ? sum : sum + metersBetween(tail[i - 1], pt)), 0);
+  if (remaining <= ROUTE_DONE_M && p.offset <= OFF_TRACK_M) return [];
+  return [p.point, ...tail];
+};
 
 export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
@@ -47,17 +71,12 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
    * Triggered by MapScreen whenever currentLocation changes during a race.
    */
   const updateRemainingPath = (userLoc: LatLng) => {
-    // 1. UPDATE CHECKPOINTS (THE "POP" LOGIC)
+    // 1. FLAGS: reached when the user is within FLAG_REACHED_M of one.
     setCheckpoints((current) => {
       let hasChanged = false;
       const updated = current.map((cp) => {
         if (cp.isReached) return cp;
-
-        const latDiff = Math.abs(cp.latitude - userLoc.latitude);
-        const lonDiff = Math.abs(cp.longitude - userLoc.longitude);
-
-        // Check if user is within the proximity of the flag
-        if (latDiff < CHECKPOINT_PROXIMITY && lonDiff < CHECKPOINT_PROXIMITY) {
+        if (metersBetween(cp, userLoc) <= FLAG_REACHED_M) {
           hasChanged = true;
           return { ...cp, isReached: true };
         }
@@ -67,43 +86,11 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
       return hasChanged ? updated : current;
     });
 
-    // 2. UPDATE QUEST PATH (THE "EATING" LOGIC)
-    setQuestPath((currentPath) => {
-      if (currentPath.length === 0) return currentPath;
-
-      let closestIndex = 0;
-      let minDistance = Number.MAX_VALUE;
-
-      // Find the segment of the gold line closest to the user
-      currentPath.forEach((point, index) => {
-        const dist = Math.sqrt(
-          Math.pow(point.latitude - userLoc.latitude, 2) +
-          Math.pow(point.longitude - userLoc.longitude, 2)
-        );
-        if (dist < minDistance) {
-          minDistance = dist;
-          closestIndex = index;
-        }
-      });
-
-      // Finish Logic: If user is at the very end of the line
-      if (currentPath.length <= 2 && minDistance < COMPLETION_THRESHOLD) {
-        return []; 
-      }
-
-      // Off-track stretching: If user moves far away from the road, 
-      // stretch the gold line to their current position.
-      // When closestIndex === 0 the nearest point IS the anchor prepended on a
-      // previous off-track tick, so drop it instead of stacking a new one —
-      // otherwise stale anchors accumulate and the head never advances.
-      if (minDistance > OFF_TRACK_THRESHOLD) {
-        const tail = closestIndex === 0 ? currentPath.slice(1) : currentPath.slice(closestIndex);
-        return [userLoc, ...tail];
-      }
-
-      // "Eat" the path: Remove the parts of the line the user has already passed
-      return closestIndex > 0 ? currentPath.slice(closestIndex) : currentPath;
-    });
+    // 2. GOLD LINE: trim it at the user's projected point on the line.
+    // Projecting onto the nearest SEGMENT makes the head slide along the road.
+    // The old nearest-VERTEX match flipped between points on corners, so the
+    // line from the user swung back and forth.
+    setQuestPath((currentPath) => trimPathAt(currentPath, userLoc));
   };
 
   /**
@@ -124,12 +111,7 @@ export const useRouteBuilder = (mapRef: React.RefObject<MapView | null>) => {
     const data = await getMultiPointRoute([routeStartRef.current, ...points]);
     if (reqId !== routeReqRef.current || !data) return;
     setPlannedPath(data.coordinates);
-    let nearest = 0, nearestDistance = Infinity;
-    data.coordinates.forEach((p, i) => {
-      const distance = Math.hypot(p.latitude - userLoc.latitude, p.longitude - userLoc.longitude);
-      if (distance < nearestDistance) { nearestDistance = distance; nearest = i; }
-    });
-    setQuestPath(points.some(p => !p.isReached) ? data.coordinates.slice(nearest) : []);
+    setQuestPath(points.some(p => !p.isReached) ? trimPathAt(data.coordinates, userLoc, true) : []);
     setQuestRewards(data.rewards);
     setTotalDistance(data.distanceMeters);
   };

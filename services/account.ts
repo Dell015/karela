@@ -4,6 +4,7 @@ import { clearLocalSettings, getLocalSettings } from "@/services/localSettings";
 import { deleteAllProfilePhotos } from "@/services/profilePhoto";
 import { cancelDailyReminder } from "@/services/reminders";
 import { forgetRunSteps } from "@/services/runSteps";
+import { clearSavedPlaces } from "@/services/savedPlaces";
 
 /**
  * Account actions behind the Settings screen. Each one throws an Error whose
@@ -174,6 +175,7 @@ export const deleteAccount = async (uid: string) => {
     wipeLocalRuns();
     await cancelDailyReminder();
     await clearLocalSettings();
+    await clearSavedPlaces(uid);
   } catch (e) {
     console.warn("Local cleanup after account deletion failed:", e);
   }

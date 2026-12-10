@@ -52,7 +52,9 @@ export const initDatabase = () => {
   } catch {}
   // Added 2026-12-09 (study log): the Ghost a run was run against, and the
   // AEDFM model in use when it started (for the predicted pace, MAPE).
-  for (const col of ["ghost_type TEXT", "model_json TEXT"]) {
+  // Added 2026-12-10: ghost_trace, you vs the ghost over the run (JSON), for
+  // the summary card. It stays on the phone.
+  for (const col of ["ghost_type TEXT", "model_json TEXT", "ghost_trace TEXT"]) {
     try {
       db.execSync(`ALTER TABLE run_outbox ADD COLUMN ${col};`);
     } catch {}

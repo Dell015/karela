@@ -361,5 +361,7 @@ export const useLocationEngine = (ghost: GhostTarget | null, getElapsedMs?: () =
     gpsAccuracy,
     setPath,
     runSteps,
+    /** The latest smoothed heading, updated at sensor rate without re-rendering (for the camera). */
+    headingRef: lastHeadingRef,
   };
 };

@@ -51,6 +51,17 @@ export const styles = StyleSheet.create({
     borderColor: KARELA.color.textPrimary,
   },
   // --- Quest System UI ---
+  // A reached flag: small gold disc with a check.
+  flagDone: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: KARELA.color.gold,
+    borderWidth: 2,
+    borderColor: KARELA.color.textPrimary,
+  },
   checkpointLabel: {
     backgroundColor: "rgba(0, 0, 0, 0.8)",
     borderRadius: 10,
@@ -226,6 +237,10 @@ export const styles = StyleSheet.create({
     marginBottom: KARELA.space.md,
   },
   placeActions: { flexDirection: "row", gap: KARELA.space.sm },
+  placeChips: { flexDirection: "row", flexWrap: "wrap", gap: KARELA.space.sm, paddingBottom: KARELA.space.md },
+  placeChipsRow: { flexDirection: "row", gap: KARELA.space.sm, paddingBottom: KARELA.space.md },
+  saveSpot: { gap: KARELA.space.sm },
+  saveSpotLink: { alignSelf: "flex-start", marginBottom: KARELA.space.sm },
   // --- Start/Stop Button ---
   buttonContainer: {
     position: "absolute",

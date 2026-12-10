@@ -368,6 +368,12 @@ export default function SettingsScreen() {
             onPress={() => router.push("/settings/privacy-zones")}
           />
           <SettingsRow
+            icon="bookmark-outline"
+            label="Saved places"
+            sublabel="Home, gym, school: add them to a route in one tap. Kept on this phone."
+            onPress={() => router.push("/settings/saved-places")}
+          />
+          <SettingsRow
             icon="trophy-outline"
             label="Quests and health"
             sublabel="Quest difficulty, and limits quests always respect"

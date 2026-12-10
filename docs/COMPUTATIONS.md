@@ -223,18 +223,24 @@ pause and vehicle exclusions. Both HUD sizes show the same gap; Resonance tests
 
 Map placement is separate from scoring:
 
-- With flags, draw the ghost at `D_ghost` along the complete current planned
-  flag path, clamped at the final flag for drawing only. Preserve the complete
-  plan separately from the gold remaining route, which is trimmed during travel.
+- With flags, project the user onto the nearest segment of the complete
+  current planned flag path (`along_user`, metres from the path start), then
+  draw the ghost at `along_user + gap`, clamped to the path for drawing only.
+  The map therefore shows exactly the HUD gap. (Drawing at `D_ghost` from the
+  path start used a different scale from the HUD: GPS wobble and metres run
+  before joining the path could show the ghost ahead while the HUD said
+  behind.) The projection searches near the previous `along_user`, so an
+  out-and-back route stays on the correct leg. Preserve the complete plan
+  separately from the gold remaining route, which is trimmed during travel.
 - Beyond a 35 m path tolerance, or without flags, use today's trail. A behind
   ghost is drawn `abs(gap)` metres back through HUD-counted trail segments.
 - An ahead ghost without a usable planned path stays at the user's coordinate;
   its lead is shown only in the HUD. No future location is invented.
 - Moving, adding, or deleting flags changes only placement. It does not change
   the selected opponent, elapsed time, forecast distance, or gap calculation.
-- Coordinates are sampled at 1 Hz and passed as live marker coordinate props.
-  Native animation is an optional transition; movement does not depend on that
-  command succeeding. Reduced-motion settings disable the transition.
+- Coordinates are sampled at 1 Hz. Markers glide between samples at constant
+  speed (`services/tracker/coordEaser.ts`), which is display only.
+  Reduced-motion settings disable the glide.
 
 **Limitation:** the model assumes comparable effort on any path. Hills, surface,
 weather, and unmarked stops are not modeled. Explicit in-app pauses freeze the

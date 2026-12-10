@@ -84,6 +84,7 @@ export default function RootLayout() {
             {/* Everything else is pushed with the native transition and swipe back. */}
             <Stack.Screen name="settings/index" />
             <Stack.Screen name="settings/privacy-zones" />
+            <Stack.Screen name="settings/saved-places" />
             <Stack.Screen name="settings/your-data" />
             <Stack.Screen name="shop" />
             <Stack.Screen name="scout-pass" />

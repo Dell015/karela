@@ -53,7 +53,22 @@ export interface OutboxRun {
   ghostType: GhostType | null;
   /** The AEDFM model in use when the run started, for the study log. */
   model: DecayModel | null;
+  /** You vs the ghost over the run (summary card); null with the Ghost off. Phone only. */
+  ghostTrace: GhostTrace | null;
   path: TrackPoint[];
+}
+
+/**
+ * You vs your ghost during one run. `lead` is your distance minus the
+ * ghost's, in metres: positive means you were ahead.
+ */
+export interface GhostTrace {
+  /** [moving seconds, lead in metres], about every 5 s */
+  samples: [number, number][];
+  /** lead when you finished */
+  finalLead: number;
+  /** moving seconds the ghost needed for your distance; null if it never got there */
+  ghostSeconds: number | null;
 }
 
 export type GhostType = "adaptive" | "personal_best" | "ani_pacer";
@@ -74,6 +89,7 @@ type Row = {
   sectors_won?: number | null;
   ghost_type?: string | null;
   model_json?: string | null;
+  ghost_trace?: string | null;
 };
 
 const fromRow = (r: Row): OutboxRun => {
@@ -97,8 +113,23 @@ const fromRow = (r: Row): OutboxRun => {
         ? r.ghost_type
         : null,
     model: parseModel(r.model_json),
+    ghostTrace: parseTrace(r.ghost_trace),
     path,
   };
+};
+
+const parseTrace = (json?: string | null): GhostTrace | null => {
+  if (!json) return null;
+  try {
+    const t = JSON.parse(json);
+    if (!Array.isArray(t?.samples) || !Number.isFinite(t?.finalLead)) return null;
+    const samples = t.samples.filter(
+      (s: unknown): s is [number, number] => Array.isArray(s) && Number.isFinite(s[0]) && Number.isFinite(s[1]),
+    );
+    return { samples, finalLead: t.finalLead, ghostSeconds: Number.isFinite(t.ghostSeconds) ? t.ghostSeconds : null };
+  } catch {
+    return null;
+  }
 };
 
 const parseModel = (json?: string | null): DecayModel | null => {
@@ -147,6 +178,15 @@ export const saveRunProgress = async (id: string, meters: number, seconds: numbe
     "UPDATE run_outbox SET meters = ?, seconds = ?, path_json = ?, updated_at = ? WHERE id = ? AND state = 'active'",
     [Math.floor(meters), Math.floor(seconds), JSON.stringify(safe), Date.now(), id],
   );
+};
+
+/** Saves you vs the ghost so far, so a killed app keeps it. Never leaves the phone. */
+export const recordGhostTrace = (id: string, trace: GhostTrace) => {
+  db.runSync("UPDATE run_outbox SET ghost_trace = ?, updated_at = ? WHERE id = ? AND state = 'active'", [
+    JSON.stringify(trace),
+    Date.now(),
+    id,
+  ]);
 };
 
 /** Saves how many sectors were won so far, so a killed app keeps them. */

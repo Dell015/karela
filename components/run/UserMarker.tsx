@@ -4,6 +4,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Marker } from "react-native-maps";
 import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
+import { useEasedCoordinate } from "@/hooks/useEasedCoordinate";
 
 /**
  * "You are here": a dot with an arrow showing which way the phone faces.
@@ -13,6 +14,7 @@ import Svg, { Defs, Path, RadialGradient, Stop } from "react-native-svg";
  * - The arrow eases toward each new heading, always the short way round,
  *   so it turns smoothly instead of jumping.
  * - Only this marker re-renders as it turns, not the whole run screen.
+ * - The dot glides between GPS fixes instead of jumping (useEasedCoordinate).
  *
  * Android (Google Maps): the marker is flat and uses the native `rotation`
  * prop, so it turns with the map. iPhone (Apple Maps) has no marker rotation,
@@ -106,10 +108,11 @@ export const UserMarker = memo(function UserMarker({
   }, []);
 
   const viewRotation = IS_ANDROID ? 0 : angle - mapHeading;
+  const place = useEasedCoordinate(coordinate) ?? coordinate;
 
   return (
     <Marker
-      coordinate={coordinate}
+      coordinate={place}
       anchor={{ x: 0.5, y: 0.5 }}
       flat
       rotation={IS_ANDROID ? angle : undefined}

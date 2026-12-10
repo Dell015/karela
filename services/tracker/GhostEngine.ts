@@ -66,6 +66,23 @@ export const ghostTargetDistanceAt = (tSeconds: number, target: GhostTarget): nu
   return a.meters + (b.meters - a.meters) * (t - a.seconds) / (b.seconds - a.seconds);
 };
 
+/**
+ * Moving seconds the ghost needs to cover `meters`, or null if it never does
+ * (a personal-best ghost stops at its own finish). Binary search, because the
+ * ghost's distance only grows with time.
+ */
+export const ghostSecondsToCover = (meters: number, target: GhostTarget, maxSeconds = 6 * 3600): number | null => {
+  if (!(meters > 0)) return 0;
+  if (ghostTargetDistanceAt(maxSeconds, target) < meters) return null;
+  let lo = 0, hi = maxSeconds;
+  for (let i = 0; i < 40 && hi - lo > 0.5; i++) {
+    const mid = (lo + hi) / 2;
+    if (ghostTargetDistanceAt(mid, target) >= meters) hi = mid;
+    else lo = mid;
+  }
+  return Math.round(hi);
+};
+
 /** Visual placement on the CURRENT flag path, clamped at its final flag. */
 export const positionAlongPath = (points: readonly Coordinate[], distanceM: number): Coordinate | null => {
   if (!points.length) return null;
@@ -78,22 +95,68 @@ export const positionAlongPath = (points: readonly Coordinate[], distanceM: numb
   return points[points.length - 1];
 };
 
-/** Nearest segment in a local metre projection. */
-export const distanceToPath = (point: Coordinate, points: readonly Coordinate[]): number => {
-  let nearest = Infinity;
+export interface PathProjection {
+  /** metres from the start of the path to the projected point */
+  along: number;
+  /** metres from the point to the path */
+  offset: number;
+  /** index of the segment's end vertex (the segment is [index - 1, index]) */
+  index: number;
+  /** the nearest point on the path */
+  point: Coordinate;
+}
+
+/**
+ * Nearest point on a path, in a local metre projection.
+ *
+ * Looks at SEGMENTS, not vertices, so the result slides smoothly along the
+ * line. Matching the nearest vertex made the route line jump across corners.
+ *
+ * `near` (metres along the path) limits the search to a window around where
+ * the user was last time. Without it an out-and-back route matches the
+ * return leg while you are still on the way out.
+ */
+export const projectOntoPath = (
+  point: Coordinate,
+  points: readonly Coordinate[],
+  near?: number | null,
+  windowBack = 50,
+  windowAhead = 300,
+): PathProjection | null => {
+  if (points.length < 2) return null;
   const xScale = 111195 * Math.cos(point.latitude * Math.PI / 180);
+  let best: PathProjection | null = null;
+  let walked = 0;
   for (let i = 1; i < points.length; i++) {
-    const ax = (points[i - 1].longitude - point.longitude) * xScale;
-    const ay = (points[i - 1].latitude - point.latitude) * 111195;
-    const bx = (points[i].longitude - point.longitude) * xScale;
-    const by = (points[i].latitude - point.latitude) * 111195;
+    const a = points[i - 1], b = points[i];
+    const segLength = metersBetween(a, b);
+    const segStart = walked;
+    walked += segLength;
+    if (near != null && (walked < near - windowBack || segStart > near + windowAhead)) continue;
+    const ax = (a.longitude - point.longitude) * xScale;
+    const ay = (a.latitude - point.latitude) * 111195;
+    const bx = (b.longitude - point.longitude) * xScale;
+    const by = (b.latitude - point.latitude) * 111195;
     const dx = bx - ax, dy = by - ay;
     const length2 = dx * dx + dy * dy;
     const t = length2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / length2)) : 0;
-    nearest = Math.min(nearest, Math.hypot(ax + t * dx, ay + t * dy));
+    const offset = Math.hypot(ax + t * dx, ay + t * dy);
+    const along = segStart + t * segLength;
+    // Two legs about as close (out-and-back): keep the one nearest to where
+    // the user was last time.
+    const better = !best
+      || offset < best.offset - 2
+      || (offset <= best.offset + 2 && (near != null ? Math.abs(along - near) < Math.abs(best.along - near) : offset < best.offset));
+    if (better) best = { along, offset, index: i, point: interpolate(a, b, t) };
   }
-  return nearest;
+  // Nothing in the window (the user jumped far along): search the whole path.
+  if (!best && near != null) return projectOntoPath(point, points, null);
+  return best;
 };
+
+/** Distance from a point to the nearest segment of a path, in metres. */
+export const distanceToPath = (point: Coordinate, points: readonly Coordinate[]): number =>
+  projectOntoPath(point, points)?.offset ?? Infinity;
 
 /** Walk backward only through HUD-counted segments, never across rides or pauses. */
 export const positionBehindUser = (trail: readonly TrackPoint[], behindM: number, skip?: (index: number) => boolean): Coordinate | null => {
@@ -117,15 +180,33 @@ export interface GhostMapContext {
   userDistance: number;
   skipSegment?: (index: number) => boolean;
   paused: boolean;
+  /**
+   * Where the user was along the planned path last tick (metres). Read and
+   * written by ghostMapPosition so out-and-back routes stay on the right leg.
+   */
+  lastAlong?: { current: number | null };
 }
 
+/**
+ * Where to draw the ghost. The HUD gap is ghostDistance − userDistance, and
+ * the map must show that same gap.
+ *
+ * On a flag path the ghost goes at (where the user is along the path) + gap.
+ * Measuring the ghost from the path's start instead (the old way) used a
+ * different scale from the HUD: GPS wobble and metres run before joining the
+ * path made the map show the ghost ahead while the HUD said "behind".
+ */
 export const ghostMapPosition = (ghostDistance: number, context: GhostMapContext): Coordinate | null => {
-  const { userLocation, plannedPath, userTrail, userDistance, skipSegment } = context;
+  const { userLocation, plannedPath, userTrail, userDistance, skipSegment, lastAlong } = context;
   if (!userLocation) return null;
-  if (plannedPath.length > 1 && distanceToPath(userLocation, plannedPath) <= GHOST_PATH_TOLERANCE_M) {
-    return positionAlongPath(plannedPath, ghostDistance);
-  }
   const gap = ghostDistance - userDistance;
+  if (plannedPath.length > 1) {
+    const here = projectOntoPath(userLocation, plannedPath, lastAlong?.current ?? null);
+    if (here && here.offset <= GHOST_PATH_TOLERANCE_M) {
+      if (lastAlong) lastAlong.current = here.along;
+      return positionAlongPath(plannedPath, here.along + gap);
+    }
+  }
   // An ahead ghost in a free/off-route run has no known future road position.
   return gap < 0 ? positionBehindUser(userTrail, -gap, skipSegment) ?? userLocation : userLocation;
 };

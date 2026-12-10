@@ -1,4 +1,5 @@
 import { RouteDraw } from "@/components/motion/RouteDraw";
+import { GhostResultCard } from "@/components/run/GhostResultCard";
 import { AnimatedNumber, Button, Card, Screen } from "@/components/ui";
 import { useAuth } from "@/context/AuthContext";
 import { KARELA } from "@/styles/designSystem";
@@ -181,6 +182,9 @@ export default function SummaryScreen() {
             <Text style={styles.tileLabel}>XP, before streak bonus</Text>
           </Card>
         </View>
+        {run.ghostTrace && run.ghostTrace.samples.length > 0 && (
+          <GhostResultCard trace={run.ghostTrace} type={run.ghostType} meters={meters} seconds={seconds} />
+        )}
         {!avgPace && <Text style={styles.paceNote}>Pace shows once a run is at least 100 m long.</Text>}
         {check && !check.ok && (
           <Card style={styles.notKept}>
